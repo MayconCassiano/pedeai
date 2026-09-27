@@ -1,0 +1,11 @@
+.env
+target/
+node_modules/
+dist/
+uploads/
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+frontend/nginx.conf.bak

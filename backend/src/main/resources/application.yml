@@ -1,0 +1,40 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/hamburgueria}
+    username: ${SPRING_DATASOURCE_USERNAME:hamburgueria}
+    password: ${SPRING_DATASOURCE_PASSWORD:hamburgueria}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: America/Sao_Paulo
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
+
+server:
+  port: 8080
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-me-to-a-long-random-secret-at-least-32-chars}
+    expiration-ms: 28800000
+  admin:
+    email: ${ADMIN_EMAIL:admin@hamburgueria.local}
+    password: ${ADMIN_PASSWORD:admin123}
+  cors:
+    origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:8080,http://localhost,http://127.0.0.1:5173,http://127.0.0.1:8080,http://127.0.0.1}
+  upload-dir: ${APP_UPLOAD_DIR:./uploads}
+  timezone: America/Sao_Paulo
+  orders:
+    retention-days: ${ORDER_RETENTION_DAYS:7}
+    cleanup-cron: ${ORDER_CLEANUP_CRON:0 20 3 * * *}
+  rate-limit:
+    orders-per-minute: 20

@@ -1,0 +1,365 @@
+import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
+import type { Product } from "../types";
+
+function money(v: number) {
+  return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function useDragScroll(onScroll: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onScrollRef = useRef(onScroll);
+  onScrollRef.current = onScroll;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startScroll = 0;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Element && target.closest("button, a, input, textarea, select, label")) {
+        return;
+      }
+      dragging = true;
+      moved = false;
+      startX = event.clientX;
+      startScroll = el.scrollLeft;
+      el.classList.add("cursor-grabbing");
+      el.setPointerCapture(event.pointerId);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!dragging) {
+        return;
+      }
+      const delta = event.clientX - startX;
+      if (Math.abs(delta) > 6) {
+        moved = true;
+      }
+      el.scrollLeft = startScroll - delta;
+      onScrollRef.current();
+    };
+    const onUp = (event: PointerEvent) => {
+      if (!dragging) {
+        return;
+      }
+      dragging = false;
+      el.classList.remove("cursor-grabbing");
+      if (moved) {
+        el.dataset.dragged = "1";
+        window.setTimeout(() => {
+          delete el.dataset.dragged;
+        }, 80);
+      }
+      if (el.hasPointerCapture(event.pointerId)) {
+        el.releasePointerCapture(event.pointerId);
+      }
+      onScrollRef.current();
+    };
+
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+    };
+  }, []);
+
+  return ref;
+}
+
+function CarouselProgress({
+  scroller,
+  itemCount,
+  syncRef,
+}: {
+  scroller: RefObject<HTMLDivElement>;
+  itemCount: number;
+  syncRef: MutableRefObject<() => void>;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = scroller.current;
+    const root = rootRef.current;
+    const thumb = thumbRef.current;
+    if (!el || !root || !thumb) {
+      return;
+    }
+
+    let frame = 0;
+    const metrics = () => {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      const trackWidth = root.clientWidth;
+      const visibleRatio = el.scrollWidth > 0 ? Math.min(1, el.clientWidth / el.scrollWidth) : 1;
+      const thumbWidth = Math.min(trackWidth, Math.max(28, visibleRatio * trackWidth));
+      return { maxScroll, trackWidth, thumbWidth };
+    };
+
+    const sync = () => {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      const overflow = maxScroll > 1;
+      root.hidden = !overflow;
+      if (!overflow) {
+        return;
+      }
+      const { trackWidth, thumbWidth } = metrics();
+      const progress = maxScroll > 0 ? clamp(el.scrollLeft / maxScroll, 0, 1) : 0;
+      const offset = progress * Math.max(0, trackWidth - thumbWidth);
+      thumb.style.width = `${thumbWidth}px`;
+      thumb.style.transform = `translate3d(${offset}px, 0, 0)`;
+      root.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    };
+
+    const syncSoon = () => {
+      if (frame) {
+        return;
+      }
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        sync();
+      });
+    };
+
+    syncRef.current = sync;
+    sync();
+
+    const scrubTo = (clientX: number) => {
+      const { maxScroll, trackWidth, thumbWidth } = metrics();
+      if (maxScroll <= 1) {
+        return;
+      }
+      const rect = root.getBoundingClientRect();
+      const pointer = clamp(clientX - rect.left, 0, trackWidth);
+      const usable = Math.max(1, trackWidth - thumbWidth);
+      const progress = clamp((pointer - thumbWidth / 2) / usable, 0, 1);
+      el.scrollLeft = progress * maxScroll;
+      sync();
+    };
+
+    let scrubbing = false;
+    const snap = el.style.scrollSnapType;
+
+    const onBarDown = (event: PointerEvent) => {
+      if (event.button !== 0 && event.pointerType === "mouse") {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      scrubbing = true;
+      el.style.scrollSnapType = "none";
+      root.classList.add("is-scrubbing");
+      root.setPointerCapture(event.pointerId);
+      scrubTo(event.clientX);
+    };
+    const onBarMove = (event: PointerEvent) => {
+      if (!scrubbing) {
+        return;
+      }
+      event.preventDefault();
+      scrubTo(event.clientX);
+    };
+    const onBarUp = (event: PointerEvent) => {
+      if (!scrubbing) {
+        return;
+      }
+      scrubbing = false;
+      el.style.scrollSnapType = snap;
+      root.classList.remove("is-scrubbing");
+      if (root.hasPointerCapture(event.pointerId)) {
+        root.releasePointerCapture(event.pointerId);
+      }
+      sync();
+    };
+    const onBarWheel = (event: WheelEvent) => {
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (!delta) {
+        return;
+      }
+      event.preventDefault();
+      el.scrollLeft += delta;
+      sync();
+    };
+
+    el.addEventListener("scroll", syncSoon, { passive: true });
+    window.addEventListener("resize", syncSoon);
+    root.addEventListener("pointerdown", onBarDown);
+    root.addEventListener("pointermove", onBarMove);
+    root.addEventListener("pointerup", onBarUp);
+    root.addEventListener("pointercancel", onBarUp);
+    root.addEventListener("wheel", onBarWheel, { passive: false });
+
+    const resize = new ResizeObserver(syncSoon);
+    resize.observe(el);
+    for (const child of el.children) {
+      resize.observe(child);
+    }
+
+    const onImage = () => syncSoon();
+    const images = el.querySelectorAll("img");
+    images.forEach((img) => {
+      if (!img.complete) {
+        img.addEventListener("load", onImage);
+      }
+    });
+
+    return () => {
+      syncRef.current = () => {};
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+      }
+      el.style.scrollSnapType = snap;
+      el.removeEventListener("scroll", syncSoon);
+      window.removeEventListener("resize", syncSoon);
+      root.removeEventListener("pointerdown", onBarDown);
+      root.removeEventListener("pointermove", onBarMove);
+      root.removeEventListener("pointerup", onBarUp);
+      root.removeEventListener("pointercancel", onBarUp);
+      root.removeEventListener("wheel", onBarWheel);
+      resize.disconnect();
+      images.forEach((img) => img.removeEventListener("load", onImage));
+    };
+  }, [itemCount, scroller, syncRef]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="menu-carousel-progress"
+      hidden
+      role="slider"
+      aria-label="Posição do carrossel"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={0}
+    >
+      <div className="menu-carousel-progress-track">
+        <div ref={thumbRef} className="menu-carousel-progress-thumb" />
+      </div>
+    </div>
+  );
+}
+
+export function ProductPostCard({ product, onOpen }: { product: Product; onOpen: () => void }) {
+  const hasExtras = product.extras.length > 0;
+  const soldOut = !product.available;
+  return (
+    <article className={`product-carousel-card${soldOut ? " is-sold-out" : ""}`}>
+      <div className="product-carousel-media">
+        {product.imageUrl ? (
+          <img src={product.imageUrl} alt={product.name} loading="lazy" />
+        ) : (
+          <div className="product-post-placeholder" aria-hidden>
+            <span className="text-2xl text-ember/80">●</span>
+            <span className="text-[10px] uppercase tracking-[0.18em]">Sem foto</span>
+          </div>
+        )}
+        {soldOut && <span className="sold-out-badge">ESGOTADO</span>}
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-3 sm:p-3.5">
+        <div>
+          <h3 className="font-display text-[1.35rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.55rem]">
+            {product.name}
+          </h3>
+          {product.description && (
+            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-mist sm:text-sm">{product.description}</p>
+          )}
+        </div>
+        <div className="mt-auto flex items-center justify-between gap-2.5 pt-1">
+          <p className="min-w-0 text-base font-bold leading-none text-gold sm:text-lg">{money(Number(product.price))}</p>
+          <button
+            type="button"
+            className="product-carousel-add"
+            aria-label={soldOut ? "Esgotado" : "Adicionar"}
+            disabled={soldOut}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (!soldOut) {
+                onOpen();
+              }
+            }}
+          >
+            <span aria-hidden>+</span>
+            <span className="product-carousel-add-text">Adicionar</span>
+          </button>
+        </div>
+        {hasExtras && <p className="text-[11px] text-mist">Inclui opções de adicionais</p>}
+      </div>
+    </article>
+  );
+}
+
+export default function CategoryCarousel({
+  id,
+  name,
+  products,
+  showMore,
+  onMore,
+  onOpenProduct,
+}: {
+  id: number;
+  name: string;
+  products: Product[];
+  showMore: boolean;
+  onMore: () => void;
+  onOpenProduct: (product: Product) => void;
+}) {
+  const progressSync = useRef(() => {});
+  const scroller = useDragScroll(() => progressSync.current());
+
+  function openProduct(product: Product) {
+    onOpenProduct(product);
+  }
+
+  return (
+    <section id={`categoria-${id}`} className="min-w-0">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="flex min-w-0 items-center gap-2 font-display text-[1.7rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-3xl">
+          <span className="text-base text-ember sm:text-lg" aria-hidden>
+            ●
+          </span>
+          <span className="truncate">{name}</span>
+        </h2>
+        {showMore && (
+          <button
+            type="button"
+            className="shrink-0 text-xs font-semibold uppercase tracking-[0.12em] text-gold/90 transition hover:text-gold sm:text-sm"
+            onClick={onMore}
+          >
+            Ver mais
+          </button>
+        )}
+      </div>
+      <div
+        ref={scroller}
+        className="menu-carousel cursor-grab"
+        aria-label={`Produtos de ${name}`}
+      >
+        {products.map((product) => (
+          <div key={product.id} className="menu-carousel-item">
+            <ProductPostCard product={product} onOpen={() => openProduct(product)} />
+          </div>
+        ))}
+      </div>
+      <CarouselProgress scroller={scroller} itemCount={products.length} syncRef={progressSync} />
+    </section>
+  );
+}

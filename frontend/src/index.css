@@ -1,0 +1,573 @@
+@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "DM Sans", system-ui, sans-serif;
+    background: #0a0a0a;
+    color: #f4efe6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: rgba(154, 28, 31, 0.55);
+    color: #fff;
+  }
+}
+
+@layer components {
+  .page-shell {
+    @apply min-h-screen text-cream;
+    background: #0a0a0a;
+  }
+
+  .site-header {
+    @apply border-b border-white/10 bg-charcoal/95 text-cream backdrop-blur;
+  }
+
+  .brand-header {
+    background: rgba(10, 10, 10, 0.94);
+    border-bottom: 1px solid rgba(245, 197, 24, 0.08);
+  }
+
+  .brand-logo {
+    display: block;
+    height: 113px;
+    width: auto;
+    max-width: 524px;
+    object-fit: contain;
+    object-position: left center;
+  }
+
+  .brand-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background-color: #4a1012;
+    background-image: url("/assets/brand/background-mobile.webp");
+    background-size: cover;
+    background-position: center 28%;
+    background-repeat: no-repeat;
+  }
+
+  .brand-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(196, 0, 7, 0.952) 0%,
+      rgba(148, 3, 8, 0.897) 28%,
+      rgba(105, 14, 19, 0.842) 62%,
+      rgba(78, 6, 9, 0.918) 100%
+    );
+  }
+
+  .brand-hero > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .card-surface {
+    @apply rounded-2xl border border-white/10 bg-[#141414] shadow-card;
+  }
+
+  .field-input {
+    @apply w-full rounded-xl border border-white/10 bg-[#161616] px-4 py-3 text-cream outline-none transition placeholder:text-mist/50 focus:border-gold/50;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-full bg-flame px-5 py-2.5 text-sm font-semibold text-cream transition hover:bg-wine disabled:opacity-60;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-full border border-white/10 bg-[#1a1a1a] px-5 py-2.5 text-sm font-semibold text-gold transition hover:border-gold/40;
+  }
+
+  .btn-whatsapp {
+    @apply inline-flex items-center justify-center rounded-full bg-green-700 px-4 py-2.5 font-semibold text-white transition hover:bg-green-600;
+  }
+
+  .section-title {
+    @apply font-display text-4xl uppercase tracking-[0.08em] text-gold sm:text-5xl;
+  }
+
+  .page-title {
+    @apply font-display text-[2rem] uppercase leading-none tracking-[0.08em] text-gold sm:text-5xl;
+  }
+
+  .muted {
+    @apply text-mist;
+  }
+
+  .price-tag {
+    @apply text-lg font-bold text-gold;
+  }
+
+  .price-glow {
+    text-shadow: 0 0 18px rgba(245, 197, 24, 0.45);
+  }
+
+  .category-chip {
+    @apply inline-flex shrink-0 items-center justify-center whitespace-nowrap border border-solid px-4 py-2 text-sm font-semibold uppercase tracking-[0.14em] text-gold transition;
+    border-radius: 9999px;
+    border-color: rgba(255, 255, 255, 0.12);
+    background-color: #14110f;
+    min-height: 2.5rem;
+  }
+
+  .category-chip-active {
+    @apply border-gold text-gold;
+    background-color: #14110f;
+  }
+
+  .menu-carousel {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 0.35rem;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .menu-carousel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .menu-carousel-progress {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 0.35rem;
+    height: 1.15rem;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .menu-carousel-progress-track {
+    position: relative;
+    width: 100%;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #1d1d1d;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+
+  .menu-carousel-progress-thumb {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 28px;
+    border-radius: inherit;
+    background: #f2c230;
+    box-shadow: 0 0 10px rgba(242, 194, 48, 0.28);
+    will-change: transform, width;
+  }
+
+  .menu-carousel-progress.is-scrubbing,
+  .menu-carousel-progress.is-scrubbing .menu-carousel-progress-thumb {
+    cursor: grabbing;
+  }
+
+  .menu-carousel-item {
+    flex: 0 0 auto;
+    width: 9.6rem;
+    scroll-snap-align: start;
+  }
+
+  .product-carousel-card {
+    @apply flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#151515] shadow-card;
+  }
+
+  .product-carousel-add {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border-radius: 999px;
+    background: #9b2020;
+    color: #f5f5f2;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .product-carousel-add-text {
+    display: none;
+  }
+
+  .product-carousel-media {
+    @apply product-photo relative h-36 w-full overflow-hidden;
+  }
+
+  .product-carousel-media img {
+    @apply h-full w-full object-cover object-center;
+  }
+
+  .product-carousel-card.is-sold-out .product-carousel-media img,
+  .product-carousel-card.is-sold-out .product-post-placeholder {
+    filter: grayscale(1);
+  }
+
+  .sold-out-badge {
+    @apply absolute left-2 top-2 rounded-full bg-black/75 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-cream;
+  }
+
+  .product-carousel-add:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .product-post {
+    @apply overflow-hidden border-y border-white/10 bg-transparent;
+  }
+
+  .product-post-media {
+    @apply product-photo relative h-52 w-full overflow-hidden rounded-xl;
+  }
+
+  .product-post-media img {
+    @apply h-full w-full object-cover object-center;
+  }
+
+  .product-post-placeholder {
+    @apply flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-coal to-ink text-mist;
+  }
+
+  .product-photo {
+    background: #111;
+  }
+
+  .step-back {
+    @apply inline-flex text-sm font-medium text-mist transition hover:text-gold;
+  }
+
+  .checkout-section {
+    @apply space-y-3 border-t border-white/10 pt-4 first:border-0 first:pt-0;
+  }
+
+  .checkout-section-title {
+    @apply text-xs font-semibold uppercase tracking-[0.16em] text-gold;
+  }
+
+  .order-summary-totals {
+    @apply mt-4 space-y-2 border-t border-white/10 pt-4 text-sm;
+  }
+
+  .order-summary-totals > div {
+    @apply flex items-baseline justify-between gap-3;
+  }
+
+  .order-summary-totals dt {
+    @apply text-mist;
+  }
+
+  .order-summary-totals dd {
+    @apply tabular-nums text-cream;
+  }
+
+  .order-summary-total {
+    @apply pt-1 font-semibold;
+  }
+
+  .order-summary-total dt,
+  .order-summary-total dd {
+    @apply text-gold;
+  }
+
+  .cart-badge {
+    @apply absolute -right-1.5 -top-1.5 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-flame px-1 text-[10px] font-bold text-cream;
+  }
+
+  .qty-stepper {
+    @apply inline-flex items-center gap-3 rounded-full border border-white/10 bg-[#161616] px-3 py-1.5;
+  }
+
+  .qty-stepper button {
+    @apply grid h-7 w-7 place-items-center rounded-full text-lg leading-none text-cream/80 hover:text-gold;
+  }
+
+  .segmented {
+    @apply grid overflow-hidden rounded-full bg-[#161616] p-1;
+  }
+
+  .segmented-btn {
+    @apply rounded-full px-3 py-2 text-center text-xs font-semibold uppercase tracking-[0.14em] text-mist;
+  }
+
+  .segmented-btn-active {
+    @apply bg-flame text-cream;
+  }
+}
+
+@media (min-width: 640px) {
+  .brand-logo {
+    height: 141.3px;
+    max-width: 665px;
+  }
+
+  .brand-hero {
+    background-image: url("/assets/brand/background-desktop.webp");
+    background-position: center;
+  }
+
+  .menu-carousel {
+    gap: 1rem;
+  }
+
+  .menu-carousel-item {
+    width: 13.5rem;
+  }
+
+  .product-carousel-media {
+    height: 10.5rem;
+  }
+
+  .product-carousel-card:hover .product-carousel-media img {
+    transform: scale(1.03);
+    transition: transform 0.5s cubic-bezier(0, 0, 0.2, 1);
+  }
+
+  .product-carousel-add {
+    width: auto;
+    height: auto;
+    min-height: 2.25rem;
+    padding: 0.375rem 0.95rem;
+    font-size: 0.875rem;
+    gap: 0.2rem;
+  }
+
+  .product-carousel-add:hover {
+    background: #7a1818;
+  }
+
+  .product-carousel-add-text {
+    display: inline;
+  }
+
+  .product-post {
+    @apply rounded-3xl border bg-[#141414]/95 shadow-card;
+  }
+
+  .product-post-media {
+    @apply aspect-[4/3] h-auto rounded-none;
+  }
+
+  .product-post:hover .product-post-media img {
+    transform: scale(1.03);
+    transition: transform 0.5s cubic-bezier(0, 0, 0.2, 1);
+  }
+}
+
+@media (min-width: 768px) {
+  .menu-carousel-item {
+    width: 14.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .menu-carousel-item {
+    width: 15.5rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .brand-hero {
+    background-color: #9a0a0e;
+  }
+
+  .brand-hero::before {
+    background: linear-gradient(
+      180deg,
+      rgba(196, 0, 7, 0.952) 0%,
+      rgba(148, 3, 8, 0.897) 28%,
+      rgba(105, 14, 19, 0.842) 62%,
+      rgba(78, 6, 9, 0.918) 100%
+    );
+  }
+}
+
+@media (max-width: 389px) {
+  .brand-logo {
+    height: 98.8px;
+    max-width: 451px;
+  }
+
+  .product-post-media {
+    height: 11.5rem;
+  }
+}
+
+.product-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.product-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.72);
+  cursor: default;
+  animation: product-sheet-fade-in 220ms ease both;
+}
+
+.product-sheet-backdrop.is-closing {
+  animation: product-sheet-fade-out 180ms ease both;
+}
+
+.product-sheet-panel {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 22.5rem;
+  max-height: min(82dvh, 36rem);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1.25rem;
+  background: #151515;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  animation: product-sheet-in 230ms ease both;
+}
+
+.product-sheet-panel.is-closing {
+  animation: product-sheet-out 170ms ease both;
+}
+
+.product-sheet-close {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.5rem;
+  z-index: 2;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(13, 13, 13, 0.72);
+  color: #f5f5f2;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.product-sheet-body {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.95rem 0.95rem 0.35rem;
+}
+
+.product-sheet-media {
+  position: relative;
+  height: 6.5rem;
+  overflow: hidden;
+  border-radius: 0.85rem;
+  background: #111;
+}
+
+.product-sheet-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.product-sheet-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 0.95rem 0.95rem;
+}
+
+@media (min-width: 640px) {
+  .product-sheet-panel {
+    max-width: 26rem;
+  }
+
+  .product-sheet-media {
+    height: 8rem;
+  }
+
+  .product-sheet-actions {
+    flex-direction: row;
+  }
+}
+
+@keyframes product-sheet-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes product-sheet-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes product-sheet-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes product-sheet-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-sheet-backdrop,
+  .product-sheet-backdrop.is-closing,
+  .product-sheet-panel,
+  .product-sheet-panel.is-closing {
+    animation: none;
+  }
+}

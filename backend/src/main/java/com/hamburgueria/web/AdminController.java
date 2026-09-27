@@ -1,0 +1,254 @@
+package com.hamburgueria.web;
+
+import com.hamburgueria.domain.Category;
+import com.hamburgueria.domain.Extra;
+import com.hamburgueria.domain.FulfillmentType;
+import com.hamburgueria.domain.Order;
+import com.hamburgueria.domain.OrderItem;
+import com.hamburgueria.domain.OrderItemExtra;
+import com.hamburgueria.domain.OrderStatus;
+import com.hamburgueria.domain.Product;
+import com.hamburgueria.domain.StoreSettings;
+import com.hamburgueria.service.CatalogAdminService;
+import com.hamburgueria.service.ImageStorageService;
+import com.hamburgueria.service.OrderService;
+import com.hamburgueria.service.StoreSettingsService;
+import com.hamburgueria.web.dto.CatalogDtos;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+@RestController
+@RequestMapping("/api/admin")
+public class AdminController {
+
+    private final CatalogAdminService catalogAdminService;
+    private final StoreSettingsService storeSettingsService;
+    private final OrderService orderService;
+    private final ImageStorageService imageStorageService;
+
+    public AdminController(
+            CatalogAdminService catalogAdminService,
+            StoreSettingsService storeSettingsService,
+            OrderService orderService,
+            ImageStorageService imageStorageService) {
+        this.catalogAdminService = catalogAdminService;
+        this.storeSettingsService = storeSettingsService;
+        this.orderService = orderService;
+        this.imageStorageService = imageStorageService;
+    }
+
+    @GetMapping("/categories")
+    public List<Category> categories() {
+        return catalogAdminService.categories();
+    }
+
+    @PostMapping("/categories")
+    public Category createCategory(@RequestBody CatalogDtos.CategoryBody body) {
+        return catalogAdminService.createCategory(body.name(), body.sortOrder(), body.active());
+    }
+
+    @PutMapping("/categories/{id}")
+    public Category updateCategory(@PathVariable Long id, @RequestBody CatalogDtos.CategoryBody body) {
+        return catalogAdminService.updateCategory(id, body.name(), body.sortOrder(), body.active());
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public void deleteCategory(@PathVariable Long id) {
+        catalogAdminService.deleteCategory(id);
+    }
+
+    @GetMapping("/products")
+    public List<Map<String, Object>> products() {
+        return catalogAdminService.products().stream().map(this::productMap).toList();
+    }
+
+    @PostMapping("/products")
+    public Map<String, Object> createProduct(@RequestBody CatalogDtos.ProductBody body) {
+        Product p = catalogAdminService.createProduct(
+                body.categoryId(),
+                body.name(),
+                body.description(),
+                body.price(),
+                body.sortOrder());
+        if (body.extraIds() != null) {
+            catalogAdminService.setProductExtras(p.getId(), body.extraIds());
+        }
+        return productMap(p);
+    }
+
+    @PutMapping("/products/{id}")
+    public Map<String, Object> updateProduct(@PathVariable Long id, @RequestBody CatalogDtos.ProductBody body) {
+        Product p = catalogAdminService.updateProduct(
+                id,
+                body.categoryId(),
+                body.name(),
+                body.description(),
+                body.price(),
+                body.sortOrder());
+        if (body.extraIds() != null) {
+            catalogAdminService.setProductExtras(id, body.extraIds());
+        }
+        return productMap(p);
+    }
+
+    @PatchMapping("/products/{id}")
+    public Map<String, Object> patchProduct(@PathVariable Long id, @RequestBody CatalogDtos.AvailabilityPatch body) {
+        if (body.available() == null) {
+            throw new ApiException(400, "Informe a disponibilidade");
+        }
+        return productMap(catalogAdminService.setAvailable(id, body.available()));
+    }
+
+    @PostMapping("/products/{id}/image")
+    public Map<String, Object> uploadImage(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
+        String filename = imageStorageService.store(file);
+        catalogAdminService.setImage(id, filename);
+        Product p = catalogAdminService.products().stream()
+                .filter(prod -> prod.getId().equals(id))
+                .findFirst()
+                .orElseThrow();
+        return productMap(p);
+    }
+
+    @DeleteMapping("/products/{id}")
+    public void deleteProduct(@PathVariable Long id) {
+        catalogAdminService.deleteProduct(id);
+    }
+
+    @GetMapping("/extras")
+    public List<Extra> extras() {
+        return catalogAdminService.extras();
+    }
+
+    @PostMapping("/extras")
+    public Extra createExtra(@RequestBody CatalogDtos.ExtraBody body) {
+        return catalogAdminService.createExtra(body.name(), body.price(), body.available(), body.active());
+    }
+
+    @PutMapping("/extras/{id}")
+    public Extra updateExtra(@PathVariable Long id, @RequestBody CatalogDtos.ExtraBody body) {
+        return catalogAdminService.updateExtra(id, body.name(), body.price(), body.available(), body.active());
+    }
+
+    @DeleteMapping("/extras/{id}")
+    public void deleteExtra(@PathVariable Long id) {
+        catalogAdminService.deleteExtra(id);
+    }
+
+    @GetMapping("/settings")
+    public StoreSettings settings() {
+        return storeSettingsService.get();
+    }
+
+    @PutMapping("/settings")
+    public StoreSettings updateSettings(@jakarta.validation.Valid @RequestBody CatalogDtos.SettingsBody body) {
+        return storeSettingsService.update(
+                body.name(),
+                body.whatsappE164(),
+                body.address(),
+                body.deliveryEnabled(),
+                body.pickupEnabled(),
+                body.deliveryFee(),
+                body.minOrderAmount(),
+                body.hoursText(),
+                body.instagramUrl());
+    }
+
+    @GetMapping("/orders")
+    public List<Map<String, Object>> orders() {
+        return orderService.list().stream().map(this::orderSummary).toList();
+    }
+
+    @GetMapping("/orders/{id}")
+    public Map<String, Object> order(@PathVariable Long id) {
+        return orderDetail(orderService.getById(id));
+    }
+
+    @PatchMapping("/orders/{id}/status")
+    public Map<String, Object> patchStatus(@PathVariable Long id, @RequestBody CatalogDtos.StatusPatch body) {
+        OrderStatus status = OrderStatus.valueOf(body.status());
+        return orderDetail(orderService.updateStatus(id, status));
+    }
+
+    @PatchMapping("/orders/{id}/payment")
+    public Map<String, Object> patchPayment(
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody CatalogDtos.PaymentPatch body) {
+        return orderDetail(orderService.updatePaymentPaid(id, body.paid()));
+    }
+
+    private Map<String, Object> productMap(Product p) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", p.getId());
+        map.put("categoryId", p.getCategory().getId());
+        map.put("name", p.getName());
+        map.put("description", p.getDescription());
+        map.put("price", p.getPrice());
+        map.put("imagePath", p.getImagePath());
+        map.put("available", p.isAvailable());
+        map.put("sortOrder", p.getSortOrder());
+        map.put("extraIds", catalogAdminService.extraIdsForProduct(p.getId()));
+        return map;
+    }
+
+    private Map<String, Object> orderSummary(Order o) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", o.getId());
+        map.put("publicCode", o.getPublicCode());
+        map.put("orderDate", o.getOrderDate());
+        map.put("status", o.getStatus());
+        map.put("fulfillmentType", o.getFulfillmentType());
+        map.put("customerName", o.getCustomerName());
+        map.put("total", o.getTotal());
+        map.put("paymentMethod", o.getPaymentMethod());
+        map.put("paymentPaid", o.isPaymentPaid());
+        map.put("createdAt", o.getCreatedAt());
+        return map;
+    }
+
+    private Map<String, Object> orderDetail(Order o) {
+        Map<String, Object> map = orderSummary(o);
+        map.put("customerPhone", o.getCustomerPhone());
+        map.put("addressStreet", o.getAddressStreet());
+        map.put("addressNumber", o.getAddressNumber());
+        map.put("addressComplement", o.getAddressComplement());
+        map.put("addressNeighborhood", o.getAddressNeighborhood());
+        map.put("addressCity", o.getAddressCity());
+        map.put("subtotal", o.getSubtotal());
+        map.put("deliveryFee", o.getDeliveryFee());
+        map.put("whatsappUrl", o.getWhatsappUrl());
+        map.put("whatsappMessage", o.getWhatsappMessage());
+        map.put("pickup", o.getFulfillmentType() == FulfillmentType.PICKUP);
+        map.put("items", o.getItems().stream().map(this::itemMap).toList());
+        return map;
+    }
+
+    private Map<String, Object> itemMap(OrderItem item) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("productName", item.getProductName());
+        map.put("unitPrice", item.getUnitPrice());
+        map.put("quantity", item.getQuantity());
+        map.put("notes", item.getNotes());
+        map.put("extras", item.getExtras().stream().map(this::extraMap).toList());
+        return map;
+    }
+
+    private Map<String, Object> extraMap(OrderItemExtra extra) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("name", extra.getExtraName());
+        map.put("unitPrice", extra.getUnitPrice());
+        map.put("quantity", extra.getQuantity());
+        return map;
+    }
+}

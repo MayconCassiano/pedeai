@@ -1,0 +1,11 @@
+spring:
+  task:
+    scheduling:
+      enabled: false
+
+app:
+  jwt:
+    secret: test-secret-key-must-be-at-least-32-chars
+  rate-limit:
+    orders-per-minute: 100000
+  upload-dir: ${java.io.tmpdir}/hamburgueria-test-uploads
