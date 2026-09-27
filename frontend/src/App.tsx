@@ -5,6 +5,7 @@ import AdminExtras from "./pages/admin/AdminExtras";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminOrders from "./pages/admin/AdminOrders";
 import AdminAvailability from "./pages/admin/AdminAvailability";
+import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminProducts from "./pages/admin/AdminProducts";
 import AdminSettings from "./pages/admin/AdminSettings";
 import CartPage from "./pages/CartPage";
@@ -22,6 +23,7 @@ export default function App() {
       <Route path="/admin/login" element={<AdminLogin />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<AdminOrders />} />
+        <Route path="dashboard" element={<AdminDashboard />} />
         <Route path="categorias" element={<AdminCategories />} />
         <Route path="produtos" element={<AdminProducts />} />
         <Route path="disponibilidade" element={<AdminAvailability />} />

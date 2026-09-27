@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { publicApi } from "../api";
 import CustomerHeader from "../components/CustomerHeader";
 import type { PublicOrder } from "../types";
+import { resolveWhatsAppUrl } from "../whatsapp";
 
 function money(v: number) {
   return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -104,7 +105,12 @@ export default function OrderPage() {
               </pre>
             </div>
 
-            <a className="btn-whatsapp w-full !py-3 text-center text-base" href={visible.whatsappUrl} target="_blank" rel="noreferrer">
+            <a
+              className="btn-whatsapp w-full !py-3 text-center text-base"
+              href={resolveWhatsAppUrl(visible.whatsappUrl, visible.message)}
+              target="_blank"
+              rel="noreferrer"
+            >
               Abrir WhatsApp novamente
             </a>
           </div>

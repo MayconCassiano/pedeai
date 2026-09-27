@@ -154,6 +154,36 @@ class OrderFlowIT {
     }
 
     @Test
+    void adminWhatsAppRequiresAndPreservesBrazilCountryCode() throws Exception {
+        var current = storeSettingsService.get();
+        assertThat(current.getWhatsappE164()).isEqualTo("558199981042");
+        String token = jwtService.generate(
+                userRepository.findByEmail("admin@hamburgueria.local").orElseThrow());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/settings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsJson("8199981042")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.whatsappE164").value("558199981042"));
+        assertThat(storeSettingsService.get().getWhatsappE164()).isEqualTo("558199981042");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/settings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsJson("558199981042")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.whatsappE164").value("558199981042"));
+        assertThat(storeSettingsService.get().getWhatsappE164()).isEqualTo("558199981042");
+
+        Product product = stockProduct("WhatsApp 55", "10.00", 2);
+        PublicOrderResponse created = orderService.createFromPublicRequest(
+                UUID.randomUUID().toString(), pickup(product.getId(), 1));
+        assertThat(created.getWhatsappUrl()).startsWith("https://wa.me/558199981042?text=");
+        assertThat(created.getWhatsappUrl()).doesNotContain("https://wa.me/8199981042");
+    }
+
+    @Test
     void snapshotsIndependentFromCatalog() {
         Product product = stockProduct("Snap Burger", "40.00", 10);
         String key = UUID.randomUUID().toString();
@@ -171,6 +201,22 @@ class OrderFlowIT {
         assertThat(replay.getTotal()).isEqualByComparingTo(created.getTotal());
         assertThat(stored.getItems().getFirst().getProductName()).isEqualTo("Snap Burger");
         assertThat(stored.getItems().getFirst().getUnitPrice()).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void categoryWithProductsCanBeDeletedAndOrderSnapshotsRemain() {
+        var category = catalogAdminService.createCategory("Categoria removível", 90, true);
+        Product product = catalogAdminService.createProduct(
+                category.getId(), "Item da categoria", "desc", new BigDecimal("12.00"), 1);
+        Order order = load(orderService.createFromPublicRequest(UUID.randomUUID().toString(), pickup(product.getId(), 1)));
+
+        catalogAdminService.deleteCategory(category.getId());
+
+        assertThat(catalogAdminService.categories())
+                .noneMatch(item -> item.getId().equals(category.getId()));
+        assertThat(productRepository.findById(product.getId())).isEmpty();
+        assertThat(orderService.getById(order.getId()).getItems().getFirst().getProductName())
+                .isEqualTo("Item da categoria");
     }
 
     @Test
@@ -192,6 +238,48 @@ class OrderFlowIT {
         PublicCreateOrderRequest ok = pickup(product.getId(), 1);
         PublicOrderResponse created = orderService.createFromPublicRequest(key, ok);
         assertThat(created.getOrderCode()).isNotBlank();
+    }
+
+    @Test
+    void extrasAreLimitedToTheProductCategory() {
+        var burgers = catalogAdminService.categories().getFirst();
+        var drinks = catalogAdminService.createCategory("Bebidas", 80, true);
+        Product burger = catalogAdminService.createProduct(
+                burgers.getId(), "Classic Burger Extra", "desc", new BigDecimal("25.00"), 1);
+        Product soda = catalogAdminService.createProduct(
+                drinks.getId(), "Coca-Cola Extra", "desc", new BigDecimal("8.00"), 1);
+        Extra carne = catalogAdminService.createExtra("Carne", new BigDecimal("5.00"), true, true, burgers.getId());
+        Extra gelo = catalogAdminService.createExtra("Gelo", new BigDecimal("1.00"), true, true, drinks.getId());
+
+        assertThat(catalogAdminService.extrasForProduct(burger))
+                .extracting(Extra::getName)
+                .contains("Carne")
+                .doesNotContain("Gelo");
+        assertThat(catalogAdminService.extrasForProduct(soda))
+                .extracting(Extra::getName)
+                .containsExactly("Gelo");
+        assertThat(catalogAdminService.isExtraAllowed(soda, carne)).isFalse();
+        assertThat(catalogAdminService.isExtraAllowed(burger, gelo)).isFalse();
+        assertThat(catalogAdminService.isExtraAllowed(burger, carne)).isTrue();
+        assertThat(catalogAdminService.isExtraAllowed(soda, gelo)).isTrue();
+
+        PublicCreateOrderRequest invalid = pickup(soda.getId(), 1);
+        PublicCreateOrderRequest.ExtraQty carneOnSoda = new PublicCreateOrderRequest.ExtraQty();
+        carneOnSoda.setExtraId(carne.getId());
+        carneOnSoda.setQuantity(1);
+        invalid.getItems().getFirst().setExtras(List.of(carneOnSoda));
+        assertThatThrownBy(() -> orderService.createFromPublicRequest(UUID.randomUUID().toString(), invalid))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Adicional");
+
+        PublicCreateOrderRequest valid = pickup(soda.getId(), 1);
+        PublicCreateOrderRequest.ExtraQty geloOnSoda = new PublicCreateOrderRequest.ExtraQty();
+        geloOnSoda.setExtraId(gelo.getId());
+        geloOnSoda.setQuantity(1);
+        valid.getItems().getFirst().setExtras(List.of(geloOnSoda));
+        PublicOrderResponse created = orderService.createFromPublicRequest(UUID.randomUUID().toString(), valid);
+        assertThat(created.getOrderCode()).isNotBlank();
+        assertThat(created.getTotal()).isEqualByComparingTo("9.00");
     }
 
     @Test
@@ -768,10 +856,25 @@ class OrderFlowIT {
                                         """.formatted(product.getId())))
                 .andExpect(status().isBadRequest());
 
+        PublicCreateOrderRequest masked = pickup(product.getId(), 1);
+        masked.setCustomerPhone("(81) 99998-1042");
         PublicOrderResponse valid = orderService.createFromPublicRequest(
-                UUID.randomUUID().toString(), pickup(product.getId(), 1));
+                UUID.randomUUID().toString(), masked);
         assertThat(valid.getOrderCode()).isNotBlank();
-        assertThat(load(valid).getCustomerPhone()).isEqualTo("11988887777");
+        assertThat(load(valid).getCustomerPhone()).isEqualTo("5581999981042");
+        assertThat(valid.getMessage()).contains("(81) 99998-1042");
+        assertThat(valid.getMessage()).doesNotContain("5581999981042");
+
+        PublicCreateOrderRequest alreadyE164 = pickup(product.getId(), 1);
+        alreadyE164.setCustomerPhone("5581999981042");
+        assertThat(load(orderService.createFromPublicRequest(UUID.randomUUID().toString(), alreadyE164))
+                .getCustomerPhone()).isEqualTo("5581999981042");
+
+        PublicCreateOrderRequest localTen = pickup(product.getId(), 1);
+        localTen.setCustomerPhone("8199981042");
+        assertThatThrownBy(() -> orderService.createFromPublicRequest(UUID.randomUUID().toString(), localTen))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Telefone inválido");
     }
 
     @Test
@@ -1132,6 +1235,38 @@ class OrderFlowIT {
 
     private String line(long productId, int qty) {
         return "{\"productId\": %d, \"quantity\": %d, \"extras\": []}".formatted(productId, qty);
+    }
+
+    private String settingsJson(String whatsappE164) {
+        var settings = storeSettingsService.get();
+        String instagram = settings.getInstagramUrl() == null
+                ? "null"
+                : "\"" + settings.getInstagramUrl().replace("\"", "\\\"") + "\"";
+        String hours = settings.getHoursText() == null ? "" : settings.getHoursText().replace("\"", "\\\"");
+        String min = settings.getMinOrderAmount() == null ? "null" : settings.getMinOrderAmount().toPlainString();
+        return """
+                {
+                  "name": "%s",
+                  "whatsappE164": "%s",
+                  "address": "%s",
+                  "deliveryEnabled": %s,
+                  "pickupEnabled": %s,
+                  "deliveryFee": %s,
+                  "minOrderAmount": %s,
+                  "hoursText": "%s",
+                  "instagramUrl": %s
+                }
+                """
+                .formatted(
+                        settings.getName().replace("\"", "\\\""),
+                        whatsappE164,
+                        settings.getAddress().replace("\"", "\\\""),
+                        settings.isDeliveryEnabled(),
+                        settings.isPickupEnabled(),
+                        settings.getDeliveryFee().toPlainString(),
+                        min,
+                        hours,
+                        instagram);
     }
 
     private String publicOrderJson(String... lines) {

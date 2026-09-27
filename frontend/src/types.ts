@@ -57,3 +57,23 @@ export type PublicOrder = {
   whatsappUrl: string;
   message: string;
 };
+
+export type DailySale = {
+  date: string;
+  amount: number;
+};
+
+export type ProductSold = {
+  productName: string;
+  quantity: number;
+};
+
+export type SalesDashboard = {
+  from: string;
+  to: string;
+  totalOrders: number;
+  receivedAmount: number;
+  averageTicket: number;
+  dailySales: DailySale[];
+  topProducts: ProductSold[];
+};

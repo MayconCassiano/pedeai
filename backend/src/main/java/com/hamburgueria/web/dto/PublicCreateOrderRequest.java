@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +22,6 @@ public class PublicCreateOrderRequest {
 
     @NotBlank
     @Size(max = 32)
-    @Pattern(regexp = "\\d{1,32}", message = "Telefone inválido. Use apenas números.")
     private String customerPhone;
 
     @NotNull

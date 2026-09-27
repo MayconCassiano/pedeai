@@ -106,7 +106,31 @@ describe("order preview", () => {
     });
     expect(lineAmount(withExtra, catalog)).toBeCloseTo(64.8);
     const preview = buildOrderPreview([withExtra], store, "PICKUP", catalog);
+    expect(preview.lines[0].productAmount).toBeCloseTo(59.8);
+    expect(preview.lines[0].extrasAmount).toBeCloseTo(5);
+    expect(preview.lines[0].amount).toBeCloseTo(64.8);
     expect(preview.subtotal).toBeCloseTo(64.8);
+  });
+
+  it("keeps item price separate from each extra price", () => {
+    const withExtras = item({
+      productId: 1,
+      name: "Classic Burger",
+      quantity: 1,
+      extras: [
+        { extraId: 9, name: "Bacon", quantity: 1 },
+        { extraId: 10, name: "Cheddar", quantity: 2 },
+      ],
+    });
+    const preview = buildOrderPreview([withExtras], store, "PICKUP", catalog);
+    expect(preview.lines[0].productAmount).toBeCloseTo(29.9);
+    expect(preview.lines[0].extras).toEqual([
+      { extraId: 9, name: "Bacon", quantity: 1, amount: 5 },
+      { extraId: 10, name: "Cheddar", quantity: 2, amount: 6 },
+    ]);
+    expect(preview.lines[0].extrasAmount).toBeCloseTo(11);
+    expect(preview.subtotal).toBeCloseTo(40.9);
+    expect(preview.total).toBeCloseTo(40.9);
   });
 
   it("shows store delivery fee only for delivery when delivery is enabled", () => {

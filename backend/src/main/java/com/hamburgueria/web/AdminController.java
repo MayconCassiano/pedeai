@@ -11,6 +11,7 @@ import com.hamburgueria.domain.Product;
 import com.hamburgueria.domain.StoreSettings;
 import com.hamburgueria.service.CatalogAdminService;
 import com.hamburgueria.service.ImageStorageService;
+import com.hamburgueria.service.OrderQueryService;
 import com.hamburgueria.service.OrderService;
 import com.hamburgueria.service.StoreSettingsService;
 import com.hamburgueria.web.dto.CatalogDtos;
@@ -36,16 +37,19 @@ public class AdminController {
     private final CatalogAdminService catalogAdminService;
     private final StoreSettingsService storeSettingsService;
     private final OrderService orderService;
+    private final OrderQueryService orderQueryService;
     private final ImageStorageService imageStorageService;
 
     public AdminController(
             CatalogAdminService catalogAdminService,
             StoreSettingsService storeSettingsService,
             OrderService orderService,
+            OrderQueryService orderQueryService,
             ImageStorageService imageStorageService) {
         this.catalogAdminService = catalogAdminService;
         this.storeSettingsService = storeSettingsService;
         this.orderService = orderService;
+        this.orderQueryService = orderQueryService;
         this.imageStorageService = imageStorageService;
     }
 
@@ -134,12 +138,12 @@ public class AdminController {
 
     @PostMapping("/extras")
     public Extra createExtra(@RequestBody CatalogDtos.ExtraBody body) {
-        return catalogAdminService.createExtra(body.name(), body.price(), body.available(), body.active());
+        return catalogAdminService.createExtra(body.name(), body.price(), body.available(), body.active(), body.categoryId());
     }
 
     @PutMapping("/extras/{id}")
     public Extra updateExtra(@PathVariable Long id, @RequestBody CatalogDtos.ExtraBody body) {
-        return catalogAdminService.updateExtra(id, body.name(), body.price(), body.available(), body.active());
+        return catalogAdminService.updateExtra(id, body.name(), body.price(), body.available(), body.active(), body.categoryId());
     }
 
     @DeleteMapping("/extras/{id}")
@@ -167,8 +171,25 @@ public class AdminController {
     }
 
     @GetMapping("/orders")
-    public List<Map<String, Object>> orders() {
-        return orderService.list().stream().map(this::orderSummary).toList();
+    public List<Map<String, Object>> orders(
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String fulfillmentType,
+            @RequestParam(required = false) Boolean paymentPaid) {
+        boolean filtered = notBlank(from)
+                || notBlank(to)
+                || notBlank(status)
+                || notBlank(fulfillmentType)
+                || paymentPaid != null;
+        List<Order> orders = filtered
+                ? orderQueryService.search(from, to, status, fulfillmentType, paymentPaid)
+                : orderService.list();
+        return orders.stream().map(this::orderSummary).toList();
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     @GetMapping("/orders/{id}")

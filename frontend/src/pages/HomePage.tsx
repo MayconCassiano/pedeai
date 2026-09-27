@@ -4,6 +4,8 @@ import { loadCart, saveCart } from "../cart";
 import CategoryCarousel from "../components/CategoryCarousel";
 import CustomerHeader from "../components/CustomerHeader";
 import { canAddProductToCart } from "../catalogAvailability";
+import { showProductExtras } from "../extraCategory";
+import { categoryAfterVoltar, showMenuBack } from "../menuView";
 import { instagramHref, storeAddress } from "../storeContact";
 import type { CartItem, Catalog, Extra, Product, Store } from "../types";
 
@@ -95,10 +97,15 @@ export default function HomePage() {
       <CustomerHeader store={store} />
 
       <section className="brand-hero">
+        <img
+          className="brand-hero-art"
+          src="/assets/brand/art-banner-hero.png"
+          alt=""
+        />
         <div className="mx-auto max-w-6xl px-4 pb-5 pt-8 sm:pb-10 sm:pt-16">
           <h1 className="max-w-xl font-display text-[2.15rem] leading-[0.95] tracking-normal text-cream sm:text-6xl">
-            Seu burger.
-            <span className="block text-gold">Do seu jeito.</span>
+            O hit para
+            <span className="block text-gold">sua fome.</span>
           </h1>
           {store && (
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-cream/80 sm:mt-6 sm:text-sm">
@@ -150,6 +157,29 @@ export default function HomePage() {
         {error && <p className="mb-4 text-flame">{error}</p>}
 
         {!catalog && !error && <p className="muted py-8 text-center">Carregando cardápio…</p>}
+
+        {showMenuBack(categoryId) && (
+          <div className="mb-4">
+            <button
+              type="button"
+              className="step-back"
+              onClick={() => {
+                const previous = categoryId;
+                setCategoryId(categoryAfterVoltar());
+                if (typeof previous === "number") {
+                  window.requestAnimationFrame(() => {
+                    document.getElementById(`categoria-${previous}`)?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    });
+                  });
+                }
+              }}
+            >
+              ← Voltar
+            </button>
+          </div>
+        )}
 
         {addedFlash && (
           <div className="mb-4 rounded-xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm font-medium text-cream">
@@ -294,6 +324,13 @@ function ProductSheet({
         </button>
 
         <div className="product-sheet-body">
+          <button
+            type="button"
+            className="step-back sticky top-0 z-[1] mb-2 bg-[#151515] py-1"
+            onClick={() => runAfterExit(onClose)}
+          >
+            ← Voltar
+          </button>
           <div className="product-sheet-media">
             {product.imageUrl ? (
               <img src={product.imageUrl} alt={product.name} />
@@ -311,7 +348,7 @@ function ProductSheet({
           {product.description && <p className="mt-1.5 text-sm leading-relaxed text-mist">{product.description}</p>}
           <p className="mt-2 text-lg font-bold text-gold sm:text-xl">{money(Number(product.price))}</p>
 
-          {extras.length > 0 && (
+          {showProductExtras(product) && (
             <fieldset className="mt-3 space-y-1.5">
               <legend className="checkout-section-title">Adicionais</legend>
               {extras.map((ex) => (

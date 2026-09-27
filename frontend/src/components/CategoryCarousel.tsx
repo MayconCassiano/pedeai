@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
+import { showProductExtras } from "../extraCategory";
 import type { Product } from "../types";
 
 function money(v: number) {
@@ -256,7 +257,7 @@ function CarouselProgress({
 }
 
 export function ProductPostCard({ product, onOpen }: { product: Product; onOpen: () => void }) {
-  const hasExtras = product.extras.length > 0;
+  const hasExtras = showProductExtras(product);
   const soldOut = !product.available;
   return (
     <article className={`product-carousel-card${soldOut ? " is-sold-out" : ""}`}>

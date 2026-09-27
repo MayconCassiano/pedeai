@@ -1,5 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { adminApi } from "../../api";
+import { extrasForCategory } from "../../extraCategory";
 
 type ProductForm = {
   id: number;
@@ -11,6 +12,8 @@ type ProductForm = {
   extraIds: number[];
   imagePath: string | null;
 };
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const emptyForm = (categoryId = 0): ProductForm => ({
   id: 0,
@@ -71,6 +74,10 @@ export default function AdminProducts() {
 
   const editing = form.id > 0;
   const priceDisplay = useMemo(() => formatBrlFromCents(form.priceCents), [form.priceCents]);
+  const compatibleExtras = useMemo(
+    () => extrasForCategory(extras, form.categoryId),
+    [extras, form.categoryId]
+  );
 
   async function refresh() {
     const [p, c, e] = await Promise.all([adminApi.products(), adminApi.categories(), adminApi.extras()]);
@@ -117,6 +124,8 @@ export default function AdminProducts() {
       const okType = ["image/jpeg", "image/png", "image/webp"].includes(pendingImage.type);
       if (!okType) {
         next.image = "Selecione uma imagem válida.";
+      } else if (pendingImage.size > MAX_IMAGE_BYTES) {
+        next.image = "A imagem deve ter no máximo 8 MB.";
       }
     }
     setFieldErrors(next);
@@ -157,6 +166,12 @@ export default function AdminProducts() {
       setFieldErrors((prev) => ({ ...prev, image: "Selecione uma imagem válida." }));
       return;
     }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setPendingImage(null);
+      setPendingPreview(null);
+      setFieldErrors((prev) => ({ ...prev, image: "A imagem deve ter no máximo 8 MB." }));
+      return;
+    }
     setFieldErrors((prev) => {
       const { image: _ignored, ...rest } = prev;
       return rest;
@@ -187,7 +202,13 @@ export default function AdminProducts() {
       const saved = data as { id?: number } | undefined;
       const savedId = saved?.id ?? form.id;
       if (pendingImage && savedId) {
-        await adminApi.uploadImage(savedId, pendingImage);
+        try {
+          await adminApi.uploadImage(savedId, pendingImage);
+        } catch (imageError) {
+          setForm((current) => ({ ...current, id: Number(savedId) }));
+          const reason = imageError instanceof Error ? imageError.message : "Falha ao enviar a imagem.";
+          throw new Error(`${reason} O produto foi salvo; envie a imagem novamente.`);
+        }
       }
       setSuccess(editing ? "Alterações salvas com sucesso." : "Produto criado com sucesso.");
       resetForm(form.categoryId);
@@ -234,7 +255,15 @@ export default function AdminProducts() {
           <select
             className="field-input"
             value={form.categoryId || ""}
-            onChange={(e) => setForm({ ...form, categoryId: Number(e.target.value) })}
+            onChange={(e) => {
+              const categoryId = Number(e.target.value);
+              const allowed = extrasForCategory(extras, categoryId).map((extra) => extra.id);
+              setForm({
+                ...form,
+                categoryId,
+                extraIds: form.extraIds.filter((id) => allowed.includes(id)),
+              });
+            }}
           >
             <option value="" disabled>
               Selecione uma categoria
@@ -327,9 +356,11 @@ export default function AdminProducts() {
 
         <div className="md:col-span-2 text-sm text-cream/90">
           <FieldLabel>Adicionais permitidos</FieldLabel>
-          <p className="mb-2 text-xs muted">Deixe vazio para permitir todos os adicionais ativos.</p>
+          <p className="mb-2 text-xs muted">
+            Deixe vazio para permitir todos os adicionais ativos desta categoria.
+          </p>
           <div className="flex flex-wrap gap-3">
-            {extras.map((ex) => (
+            {compatibleExtras.map((ex) => (
               <label key={ex.id} className="inline-flex items-center gap-1">
                 <input
                   type="checkbox"

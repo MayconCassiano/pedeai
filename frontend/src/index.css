@@ -53,18 +53,28 @@
     isolation: isolate;
     overflow: hidden;
     background-color: #4a1012;
-    background-image: url("/assets/brand/background-mobile.webp");
-    background-size: cover;
-    background-position: center 28%;
-    background-repeat: no-repeat;
+  }
+
+  .brand-hero-art {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    pointer-events: none;
+    user-select: none;
   }
 
   .brand-hero::before {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: 1;
     pointer-events: none;
+    mix-blend-mode: multiply;
+    opacity: 0.99;
     background: linear-gradient(
       180deg,
       rgba(196, 0, 7, 0.952) 0%,
@@ -74,9 +84,9 @@
     );
   }
 
-  .brand-hero > * {
+  .brand-hero > :not(.brand-hero-art) {
     position: relative;
-    z-index: 1;
+    z-index: 2;
   }
 
   .card-surface {
@@ -327,11 +337,6 @@
     max-width: 665px;
   }
 
-  .brand-hero {
-    background-image: url("/assets/brand/background-desktop.webp");
-    background-position: center;
-  }
-
   .menu-carousel {
     gap: 1rem;
   }
@@ -393,10 +398,6 @@
 }
 
 @media (max-width: 639px) {
-  .brand-hero {
-    background-color: #9a0a0e;
-  }
-
   .brand-hero::before {
     background: linear-gradient(
       180deg,

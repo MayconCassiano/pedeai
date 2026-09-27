@@ -14,7 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ImageStorageService {
 
     private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/png", "image/webp");
-    private static final long MAX_BYTES = 2 * 1024 * 1024;
+    public static final long MAX_BYTES = 8L * 1024 * 1024;
 
     private final Path uploadDir;
 
@@ -28,7 +28,7 @@ public class ImageStorageService {
             throw new ApiException(400, "Arquivo obrigatório");
         }
         if (file.getSize() > MAX_BYTES) {
-            throw new ApiException(400, "Imagem maior que 2 MB");
+            throw new ApiException(400, "A imagem deve ter no máximo 8 MB");
         }
         String contentType = file.getContentType();
         if (contentType == null || !ALLOWED.contains(contentType)) {

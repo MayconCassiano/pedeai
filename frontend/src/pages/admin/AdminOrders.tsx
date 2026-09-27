@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { adminApi } from "../../api";
-
-const NEW_ORDER_SOUND = "/sounds/new-order.mp3";
-const POLL_MS = 5000;
+import PeriodFilter from "../../components/PeriodFilter";
+import { canConfirmDelete, canDeleteHistory } from "../../historyClear";
+import { applyOrderFilters } from "../../orderFilters";
+import { resolvePeriod, type PeriodPreset } from "../../period";
+import { useAdminOrderMonitor } from "./AdminOrderMonitor";
 
 const ALL_STATUSES = ["RECEBIDO", "EM_PREPARO", "PRONTO", "SAIU_ENTREGA", "CONCLUIDO", "CANCELADO"] as const;
 
@@ -54,6 +56,15 @@ function statusTone(status: string): "red" | "yellow" | "green" {
     return "yellow";
   }
   return "green";
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function statusLabelClass(status: string): string {
@@ -176,93 +187,29 @@ function StatusProgress({
 }
 
 export default function AdminOrders() {
-  const [orders, setOrders] = useState<any[]>([]);
+  const { orders, error: monitorError, refresh } = useAdminOrderMonitor();
   const [detail, setDetail] = useState<any | null>(null);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState(false);
   const [updatingPayment, setUpdatingPayment] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
-  const knownIds = useRef<Set<number> | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const refreshSeq = useRef(0);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const [detailDock, setDetailDock] = useState(0);
   const [summaryOpen, setSummaryOpen] = useState(true);
-
-  function orderAudio() {
-    if (!audioRef.current) {
-      audioRef.current = new Audio(NEW_ORDER_SOUND);
-    }
-    return audioRef.current;
-  }
-
-  function notifyNewOrder() {
-    const audio = orderAudio();
-    audio.currentTime = 0;
-    void audio.play().then(() => {
-      setSoundOn(true);
-    }).catch(() => {
-      /* autoplay blocked until the admin enables sound */
-    });
-  }
-
-  async function enableSound() {
-    const audio = orderAudio();
-    try {
-      audio.muted = true;
-      await audio.play();
-      audio.pause();
-      audio.currentTime = 0;
-      audio.muted = false;
-      setSoundOn(true);
-    } catch {
-      setSoundOn(false);
-    }
-  }
-
-  async function refresh() {
-    const seq = ++refreshSeq.current;
-    const { data } = await adminApi.orders();
-    if (seq !== refreshSeq.current) {
-      return;
-    }
-    const ids = data.map((order) => Number(order.id));
-    if (knownIds.current === null) {
-      knownIds.current = new Set(ids);
-    } else {
-      let hasNew = false;
-      for (const id of ids) {
-        if (!knownIds.current.has(id)) {
-          knownIds.current.add(id);
-          hasNew = true;
-        }
-      }
-      if (hasNew) {
-        notifyNewOrder();
-      }
-    }
-    setOrders(data);
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setInterval(() => {
-      refresh().catch((e: unknown) => {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Não foi possível atualizar os pedidos");
-        }
-      });
-    }, POLL_MS);
-    refresh().catch((e: unknown) => {
-      if (!cancelled) {
-        setError(e instanceof Error ? e.message : "Não foi possível carregar os pedidos");
-      }
-    });
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
+  const [listPeriod, setListPeriod] = useState<"all" | PeriodPreset>("all");
+  const today = useMemo(() => new Date(), []);
+  const defaultRange = resolvePeriod("last30", today);
+  const [listFrom, setListFrom] = useState(defaultRange.from);
+  const [listTo, setListTo] = useState(defaultRange.to);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [fulfillmentFilter, setFulfillmentFilter] = useState("");
+  const [paidFilter, setPaidFilter] = useState<"" | "true" | "false">("");
+  const [clearPreset, setClearPreset] = useState<PeriodPreset>("last30");
+  const [clearFrom, setClearFrom] = useState(defaultRange.from);
+  const [clearTo, setClearTo] = useState(defaultRange.to);
+  const [clearCount, setClearCount] = useState<number | null>(null);
+  const [xlsxGenerated, setXlsxGenerated] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
 
   useEffect(() => {
     setSummaryOpen(true);
@@ -296,6 +243,77 @@ export default function AdminOrders() {
       window.removeEventListener("resize", measure);
     };
   }, [detail, summaryOpen]);
+
+  const listRange = listPeriod === "all" ? { from: "", to: "" } : resolvePeriod(listPeriod, today, { from: listFrom, to: listTo });
+  const visibleOrders = applyOrderFilters(orders, {
+    from: listRange.from,
+    to: listRange.to,
+    status: statusFilter,
+    fulfillmentType: fulfillmentFilter,
+    paymentPaid: paidFilter,
+  });
+
+  function resetClear() {
+    setClearCount(null);
+    setXlsxGenerated(false);
+    setConfirmed(false);
+  }
+
+  async function previewClear() {
+    setError("");
+    setClearBusy(true);
+    try {
+      const { data } = await adminApi.historyPreview(clearFrom, clearTo);
+      setClearCount(data.count);
+      setXlsxGenerated(false);
+      setConfirmed(false);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Não foi possível consultar o histórico");
+    } finally {
+      setClearBusy(false);
+    }
+  }
+
+  async function exportClear() {
+    setError("");
+    setClearBusy(true);
+    try {
+      const blob = await adminApi.historyExport(clearFrom, clearTo);
+      downloadBlob(blob, `historico-pedidos-${clearFrom}-${clearTo}.xlsx`);
+      setXlsxGenerated(true);
+    } catch (e: unknown) {
+      setXlsxGenerated(false);
+      setConfirmed(false);
+      setError(e instanceof Error ? e.message : "Não foi possível gerar o relatório");
+    } finally {
+      setClearBusy(false);
+    }
+  }
+
+  async function confirmClear() {
+    if (
+      !canDeleteHistory({
+        previewed: clearCount !== null,
+        count: clearCount ?? 0,
+        xlsxGenerated,
+        confirmed,
+      })
+    ) {
+      return;
+    }
+    setError("");
+    setClearBusy(true);
+    try {
+      await adminApi.historyClear(clearFrom, clearTo);
+      resetClear();
+      setDetail(null);
+      await refresh();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Não foi possível limpar o histórico");
+    } finally {
+      setClearBusy(false);
+    }
+  }
 
   const isDelivery = detail?.fulfillmentType === "DELIVERY";
   const steps = isDelivery ? DELIVERY_STEPS : PICKUP_STEPS;
@@ -351,25 +369,152 @@ export default function AdminOrders() {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div>
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="section-title">Pedidos</h1>
-          <button
-            type="button"
-            className={`rounded-lg border px-3 py-1.5 text-sm ${
-              soundOn
-                ? "border-gold/40 text-gold"
-                : "border-white/10 text-cream/80 hover:border-gold/30 hover:text-cream"
-            }`}
-            onClick={() => {
-              void enableSound();
-            }}
-          >
-            {soundOn ? "🔔 Som ativado" : "🔔 Ativar som"}
-          </button>
+        <h1 className="section-title mb-4">Pedidos</h1>
+        {(error || monitorError) && <p className="mb-3 text-flame">{error || monitorError}</p>}
+        <div className="mb-4 grid gap-2 sm:grid-cols-2">
+          <label className="text-xs text-mist">
+            Período
+            <select
+              className="field-input mt-1 py-2 text-sm"
+              value={listPeriod}
+              onChange={(e) => {
+                const next = e.target.value as "all" | PeriodPreset;
+                setListPeriod(next);
+                if (next !== "all") {
+                  const range = resolvePeriod(next, today, { from: listFrom, to: listTo });
+                  setListFrom(range.from);
+                  setListTo(range.to);
+                }
+              }}
+            >
+              <option value="all">Todos</option>
+              <option value="today">Hoje</option>
+              <option value="yesterday">Ontem</option>
+              <option value="last7">Últimos 7 dias</option>
+              <option value="last30">Últimos 30 dias</option>
+              <option value="thisMonth">Este mês</option>
+              <option value="lastMonth">Mês anterior</option>
+              <option value="custom">Personalizado</option>
+            </select>
+          </label>
+          <label className="text-xs text-mist">
+            Status
+            <select
+              className="field-input mt-1 py-2 text-sm"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">Todos</option>
+              {ALL_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {STEP_LABELS[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-mist">
+            Atendimento
+            <select
+              className="field-input mt-1 py-2 text-sm"
+              value={fulfillmentFilter}
+              onChange={(e) => setFulfillmentFilter(e.target.value)}
+            >
+              <option value="">Todos</option>
+              <option value="DELIVERY">Entrega</option>
+              <option value="PICKUP">Retirada</option>
+            </select>
+          </label>
+          <label className="text-xs text-mist">
+            Pagamento
+            <select
+              className="field-input mt-1 py-2 text-sm"
+              value={paidFilter}
+              onChange={(e) => setPaidFilter(e.target.value as "" | "true" | "false")}
+            >
+              <option value="">Todos</option>
+              <option value="true">Pago</option>
+              <option value="false">Não pago</option>
+            </select>
+          </label>
         </div>
-        {error && <p className="mb-3 text-flame">{error}</p>}
+        {listPeriod === "custom" && (
+          <div className="mb-4 grid gap-2 sm:grid-cols-2">
+            <input
+              type="date"
+              className="field-input py-2 text-sm"
+              value={listFrom}
+              onChange={(e) => setListFrom(e.target.value)}
+            />
+            <input
+              type="date"
+              className="field-input py-2 text-sm"
+              value={listTo}
+              onChange={(e) => setListTo(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="card-surface mb-4 space-y-3 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-cream">Limpar histórico</h2>
+            <button type="button" className="btn-secondary text-xs" disabled={clearBusy} onClick={() => void previewClear()}>
+              Limpar histórico
+            </button>
+          </div>
+          <PeriodFilter
+            preset={clearPreset}
+            from={clearFrom}
+            to={clearTo}
+            onPreset={(next) => {
+              const range = resolvePeriod(next, today, { from: clearFrom, to: clearTo });
+              setClearPreset(next);
+              setClearFrom(range.from);
+              setClearTo(range.to);
+              resetClear();
+            }}
+            onCustom={(next) => {
+              const range = resolvePeriod("custom", today, next);
+              setClearPreset("custom");
+              setClearFrom(range.from);
+              setClearTo(range.to);
+              resetClear();
+            }}
+          />
+          {clearCount !== null && (
+            <p className="text-sm text-cream">
+              {clearCount} pedido{clearCount === 1 ? "" : "s"} concluído(s) ou cancelado(s) serão excluídos.
+            </p>
+          )}
+          {clearCount !== null && (
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="btn-secondary text-xs" disabled={clearBusy} onClick={() => void exportClear()}>
+                Gerar relatório
+              </button>
+              {canConfirmDelete({ xlsxGenerated }) && (
+                <label className="inline-flex items-center gap-2 text-sm text-cream">
+                  <input
+                    type="checkbox"
+                    className="accent-ember"
+                    checked={confirmed}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  />
+                  Confirmar exclusão
+                </label>
+              )}
+              {canDeleteHistory({
+                previewed: clearCount !== null,
+                count: clearCount ?? 0,
+                xlsxGenerated,
+                confirmed,
+              }) && (
+                <button type="button" className="btn-primary text-xs" disabled={clearBusy} onClick={() => void confirmClear()}>
+                  Excluir pedidos
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         <ul className="space-y-2">
-          {orders.map((o) => (
+          {visibleOrders.map((o) => (
             <li key={o.id}>
               <button
                 className="card-surface w-full p-3 text-left transition hover:border-ember/50"

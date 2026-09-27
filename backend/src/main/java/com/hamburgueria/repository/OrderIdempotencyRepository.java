@@ -19,4 +19,8 @@ public interface OrderIdempotencyRepository extends JpaRepository<OrderIdempoten
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM OrderIdempotencyKey k WHERE k.order.id IN (SELECT o.id FROM Order o WHERE o.createdAt < :cutoff)")
     int deleteByOrderCreatedAtBefore(@Param("cutoff") Instant cutoff);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM OrderIdempotencyKey k WHERE k.order.id IN :ids")
+    int deleteByOrderIds(@Param("ids") java.util.Collection<Long> ids);
 }

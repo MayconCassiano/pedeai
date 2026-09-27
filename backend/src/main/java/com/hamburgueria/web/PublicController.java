@@ -1,13 +1,11 @@
 package com.hamburgueria.web;
 
 import com.hamburgueria.domain.Category;
-import com.hamburgueria.domain.Extra;
 import com.hamburgueria.domain.Product;
 import com.hamburgueria.domain.StoreSettings;
 import com.hamburgueria.repository.CategoryRepository;
-import com.hamburgueria.repository.ExtraRepository;
-import com.hamburgueria.repository.ProductExtraRepository;
 import com.hamburgueria.repository.ProductRepository;
+import com.hamburgueria.service.CatalogAdminService;
 import com.hamburgueria.service.ImageStorageService;
 import com.hamburgueria.service.OrderService;
 import com.hamburgueria.service.StoreSettingsService;
@@ -38,8 +36,7 @@ public class PublicController {
     private final StoreSettingsService storeSettingsService;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
-    private final ExtraRepository extraRepository;
-    private final ProductExtraRepository productExtraRepository;
+    private final CatalogAdminService catalogAdminService;
     private final OrderService orderService;
     private final ImageStorageService imageStorageService;
 
@@ -47,15 +44,13 @@ public class PublicController {
             StoreSettingsService storeSettingsService,
             CategoryRepository categoryRepository,
             ProductRepository productRepository,
-            ExtraRepository extraRepository,
-            ProductExtraRepository productExtraRepository,
+            CatalogAdminService catalogAdminService,
             OrderService orderService,
             ImageStorageService imageStorageService) {
         this.storeSettingsService = storeSettingsService;
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
-        this.extraRepository = extraRepository;
-        this.productExtraRepository = productExtraRepository;
+        this.catalogAdminService = catalogAdminService;
         this.orderService = orderService;
         this.imageStorageService = imageStorageService;
     }
@@ -76,27 +71,17 @@ public class PublicController {
 
     @GetMapping("/catalog")
     public CatalogDtos.PublicCatalog catalog() {
-        List<Extra> allExtras = extraRepository.findAll().stream()
+        List<CatalogDtos.PublicExtra> extraDtos = catalogAdminService.extras().stream()
                 .filter(e -> e.isActive() && e.isAvailable())
-                .toList();
-        List<CatalogDtos.PublicExtra> extraDtos = allExtras.stream()
                 .map(e -> new CatalogDtos.PublicExtra(e.getId(), e.getName(), e.getPrice()))
                 .toList();
         List<CatalogDtos.PublicCategory> categories = new ArrayList<>();
         for (Category category : categoryRepository.findByActiveTrueOrderBySortOrderAscIdAsc()) {
             List<CatalogDtos.PublicProduct> products = new ArrayList<>();
             for (Product p : productRepository.findByCategoryIdOrderBySortOrderAscIdAsc(category.getId())) {
-                List<CatalogDtos.PublicExtra> productExtras;
-                var links = productExtraRepository.findByProductId(p.getId());
-                if (links.isEmpty()) {
-                    productExtras = extraDtos;
-                } else {
-                    productExtras = links.stream()
-                            .map(ProductExtra -> ProductExtra.getExtra())
-                            .filter(e -> e.isActive() && e.isAvailable())
-                            .map(e -> new CatalogDtos.PublicExtra(e.getId(), e.getName(), e.getPrice()))
-                            .toList();
-                }
+                List<CatalogDtos.PublicExtra> productExtras = catalogAdminService.extrasForProduct(p).stream()
+                        .map(e -> new CatalogDtos.PublicExtra(e.getId(), e.getName(), e.getPrice()))
+                        .toList();
                 String imageUrl = p.getImagePath() == null ? null : "/api/public/images/" + p.getImagePath();
                 products.add(new CatalogDtos.PublicProduct(
                         p.getId(),

@@ -11,6 +11,7 @@ import com.hamburgueria.repository.ProductRepository;
 import com.hamburgueria.web.ApiException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,10 +56,15 @@ public class CatalogAdminService {
     }
 
     public void deleteCategory(Long id) {
-        if (!productRepository.findByCategoryIdOrderBySortOrderAscIdAsc(id).isEmpty()) {
-            throw new ApiException(400, "Categoria possui produtos");
+        Category category = categoryRepository.findById(id)
+                .orElseThrow(() -> new ApiException(404, "Categoria não encontrada"));
+        for (Extra extra : extraRepository.findByCategory_Id(id)) {
+            deleteExtra(extra.getId());
         }
-        categoryRepository.deleteById(id);
+        for (Product product : productRepository.findByCategoryIdOrderBySortOrderAscIdAsc(id)) {
+            deleteProduct(product.getId());
+        }
+        categoryRepository.delete(category);
     }
 
     public List<Product> products() {
@@ -75,7 +81,7 @@ public class CatalogAdminService {
                 .orElseThrow(() -> new ApiException(400, "Categoria inválida"));
         Product p = new Product();
         p.setCategory(category);
-        p.setName(name);
+        p.setName(WhatsAppMessageBuilder.visibleText(name));
         p.setDescription(description);
         p.setPrice(price);
         p.setAvailable(true);
@@ -94,7 +100,7 @@ public class CatalogAdminService {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new ApiException(400, "Categoria inválida"));
         p.setCategory(category);
-        p.setName(name);
+        p.setName(WhatsAppMessageBuilder.visibleText(name));
         p.setDescription(description);
         p.setPrice(price);
         p.setSortOrder(sortOrder);
@@ -127,8 +133,46 @@ public class CatalogAdminService {
         for (Long extraId : extraIds) {
             Extra extra = extraRepository.findById(extraId)
                     .orElseThrow(() -> new ApiException(400, "Adicional inválido"));
+            if (!sameCategory(product, extra)) {
+                throw new ApiException(400, "Adicional incompatível com a categoria do produto");
+            }
             productExtraRepository.save(new ProductExtra(product, extra));
         }
+    }
+
+    public List<Extra> extrasForProduct(Product product) {
+        if (product == null || product.getCategory() == null) {
+            return List.of();
+        }
+        Long categoryId = product.getCategory().getId();
+        List<ProductExtra> links = productExtraRepository.findByProductId(product.getId());
+        List<Extra> candidates = links.isEmpty()
+                ? extraRepository.findAll()
+                : links.stream().map(ProductExtra::getExtra).toList();
+        return candidates.stream()
+                .filter(extra -> extra.isActive() && extra.isAvailable())
+                .filter(extra -> extra.getCategory() != null && categoryId.equals(extra.getCategory().getId()))
+                .toList();
+    }
+
+    public boolean isExtraAllowed(Product product, Extra extra) {
+        if (product == null || extra == null || !extra.isAvailable() || !extra.isActive()) {
+            return false;
+        }
+        if (!sameCategory(product, extra)) {
+            return false;
+        }
+        List<ProductExtra> links = productExtraRepository.findByProductId(product.getId());
+        if (links.isEmpty()) {
+            return true;
+        }
+        return links.stream().anyMatch(link -> link.getExtra().getId().equals(extra.getId()));
+    }
+
+    private static boolean sameCategory(Product product, Extra extra) {
+        return product.getCategory() != null
+                && extra.getCategory() != null
+                && Objects.equals(product.getCategory().getId(), extra.getCategory().getId());
     }
 
     public List<Long> extraIdsForProduct(Long productId) {
@@ -142,21 +186,45 @@ public class CatalogAdminService {
     }
 
     public Extra createExtra(String name, BigDecimal price, boolean available, boolean active) {
+        return createExtra(name, price, available, active, null);
+    }
+
+    public Extra createExtra(String name, BigDecimal price, boolean available, boolean active, Long categoryId) {
         Extra e = new Extra();
         e.setName(name);
         e.setPrice(price);
         e.setAvailable(available);
         e.setActive(active);
+        e.setCategory(requireCategory(categoryId));
         return extraRepository.save(e);
     }
 
     public Extra updateExtra(Long id, String name, BigDecimal price, boolean available, boolean active) {
+        return updateExtra(id, name, price, available, active, null);
+    }
+
+    public Extra updateExtra(Long id, String name, BigDecimal price, boolean available, boolean active, Long categoryId) {
         Extra e = extraRepository.findById(id).orElseThrow(() -> new ApiException(404, "Adicional não encontrado"));
         e.setName(name);
         e.setPrice(price);
         e.setAvailable(available);
         e.setActive(active);
+        if (categoryId != null) {
+            e.setCategory(requireCategory(categoryId));
+        } else if (e.getCategory() == null) {
+            e.setCategory(requireCategory(null));
+        }
         return e;
+    }
+
+    private Category requireCategory(Long categoryId) {
+        if (categoryId != null) {
+            return categoryRepository.findById(categoryId)
+                    .orElseThrow(() -> new ApiException(400, "Categoria inválida"));
+        }
+        return categoryRepository.findAllByOrderBySortOrderAscIdAsc().stream()
+                .findFirst()
+                .orElseThrow(() -> new ApiException(400, "Informe a categoria do adicional"));
     }
 
     public void deleteExtra(Long id) {

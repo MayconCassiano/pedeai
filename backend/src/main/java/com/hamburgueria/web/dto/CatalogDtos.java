@@ -41,7 +41,7 @@ public class CatalogDtos {
             int sortOrder,
             List<Long> extraIds) {}
 
-    public record ExtraBody(String name, BigDecimal price, boolean available, boolean active) {}
+    public record ExtraBody(String name, BigDecimal price, boolean available, boolean active, Long categoryId) {}
 
     public record AvailabilityPatch(Boolean available) {}
 

@@ -9,14 +9,12 @@ import com.hamburgueria.domain.OrderItem;
 import com.hamburgueria.domain.OrderItemExtra;
 import com.hamburgueria.domain.OrderStatus;
 import com.hamburgueria.domain.Product;
-import com.hamburgueria.domain.ProductExtra;
 import com.hamburgueria.domain.StoreSettings;
 import com.hamburgueria.repository.ExtraRepository;
 import com.hamburgueria.repository.NativeLockRepository;
 import com.hamburgueria.repository.OrderDailySequenceRepository;
 import com.hamburgueria.repository.OrderIdempotencyRepository;
 import com.hamburgueria.repository.OrderRepository;
-import com.hamburgueria.repository.ProductExtraRepository;
 import com.hamburgueria.repository.ProductRepository;
 import com.hamburgueria.repository.StoreSettingsRepository;
 import com.hamburgueria.web.ApiException;
@@ -31,7 +29,6 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +63,7 @@ public class OrderService {
     private final StoreSettingsRepository storeSettingsRepository;
     private final ProductRepository productRepository;
     private final ExtraRepository extraRepository;
-    private final ProductExtraRepository productExtraRepository;
+    private final CatalogAdminService catalogAdminService;
     private final OrderDailySequenceRepository orderDailySequenceRepository;
     private final Clock clock;
     private final ZoneId zoneId;
@@ -78,7 +75,7 @@ public class OrderService {
             StoreSettingsRepository storeSettingsRepository,
             ProductRepository productRepository,
             ExtraRepository extraRepository,
-            ProductExtraRepository productExtraRepository,
+            CatalogAdminService catalogAdminService,
             OrderDailySequenceRepository orderDailySequenceRepository,
             Clock clock,
             ZoneId zoneId) {
@@ -88,7 +85,7 @@ public class OrderService {
         this.storeSettingsRepository = storeSettingsRepository;
         this.productRepository = productRepository;
         this.extraRepository = extraRepository;
-        this.productExtraRepository = productExtraRepository;
+        this.catalogAdminService = catalogAdminService;
         this.orderDailySequenceRepository = orderDailySequenceRepository;
         this.clock = clock;
         this.zoneId = zoneId;
@@ -97,7 +94,7 @@ public class OrderService {
     @Transactional
     public PublicOrderResponse createFromPublicRequest(String rawKey, PublicCreateOrderRequest request) {
         String key = IdempotencyKeyValidator.validate(rawKey);
-        validateCustomerPhone(request.getCustomerPhone());
+        request.setCustomerPhone(WhatsAppE164.requireCustomerPhone(request.getCustomerPhone()));
         for (int attempt = 0; attempt < MAX_IDEMPOTENCY_ATTEMPTS; attempt++) {
             if (nativeLockRepository.insertIdempotencyKey(key)) {
                 return createOwned(key, request);
@@ -174,33 +171,14 @@ public class OrderService {
             }
         }
 
-        Map<Long, Set<Long>> allowedExtras = new HashMap<>();
-        for (Long productId : products.keySet()) {
-            List<ProductExtra> links = productExtraRepository.findByProductId(productId);
-            if (!links.isEmpty()) {
-                Set<Long> ids = new HashSet<>();
-                for (ProductExtra link : links) {
-                    ids.add(link.getExtra().getId());
-                }
-                allowedExtras.put(productId, ids);
-            }
-        }
-
         for (PublicCreateOrderRequest.Item item : request.getItems()) {
-            Set<Long> allowed = allowedExtras.get(item.getProductId());
             if (item.getExtras() == null) {
                 continue;
             }
+            Product product = products.get(item.getProductId());
             for (PublicCreateOrderRequest.ExtraQty extraQty : item.getExtras()) {
                 Extra extra = extras.get(extraQty.getExtraId());
-                if (extra == null || !extra.isAvailable()) {
-                    throw new ApiException(400, "Adicional inválido");
-                }
-                if (allowed != null) {
-                    if (!allowed.contains(extra.getId())) {
-                        throw new ApiException(400, "Adicional inválido");
-                    }
-                } else if (!extra.isActive()) {
+                if (!catalogAdminService.isExtraAllowed(product, extra)) {
                     throw new ApiException(400, "Adicional inválido");
                 }
             }
@@ -269,7 +247,7 @@ public class OrderService {
             Product product = products.get(reqItem.getProductId());
             OrderItem item = new OrderItem();
             item.setProduct(product);
-            item.setProductName(product.getName());
+            item.setProductName(WhatsAppMessageBuilder.visibleText(product.getName()));
             item.setUnitPrice(product.getPrice());
             item.setQuantity(reqItem.getQuantity());
             item.setNotes(reqItem.getNotes());
@@ -277,7 +255,7 @@ public class OrderService {
                 for (PublicCreateOrderRequest.ExtraQty extraQty : reqItem.getExtras()) {
                     Extra extra = extras.get(extraQty.getExtraId());
                     OrderItemExtra line = new OrderItemExtra();
-                    line.setExtraName(extra.getName());
+                    line.setExtraName(WhatsAppMessageBuilder.visibleText(extra.getName()));
                     line.setUnitPrice(extra.getPrice());
                     line.setQuantity(extraQty.getQuantity());
                     item.addExtra(line);
@@ -295,7 +273,7 @@ public class OrderService {
         keyEntity.setOrder(order);
         orderIdempotencyRepository.save(keyEntity);
 
-        String message = WhatsAppMessageBuilder.buildMessage(order);
+        String message = WhatsAppMessageBuilder.buildMessage(order, settings.getName(), zoneId);
         String url = WhatsAppMessageBuilder.buildUrl(settings.getWhatsappE164(), message);
         order.setWhatsappMessage(message);
         order.setWhatsappUrl(url);
@@ -419,12 +397,6 @@ public class OrderService {
             }
         }
         return unavailable;
-    }
-
-    private static void validateCustomerPhone(String phone) {
-        if (phone == null || !phone.matches("\\d{1,32}")) {
-            throw new ApiException(400, "Telefone inválido. Use apenas números.");
-        }
     }
 
     private static boolean isBlank(String value) {

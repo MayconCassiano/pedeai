@@ -35,7 +35,7 @@ public class StoreSettingsService {
             String instagramUrl) {
         StoreSettings settings = get();
         settings.setName(name);
-        settings.setWhatsappE164(whatsappE164);
+        settings.setWhatsappE164(WhatsAppE164.requireValid(whatsappE164));
         settings.setAddress(address);
         settings.setDeliveryEnabled(deliveryEnabled);
         settings.setPickupEnabled(pickupEnabled);

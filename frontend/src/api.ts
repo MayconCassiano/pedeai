@@ -1,4 +1,4 @@
-import type { Catalog, PublicOrder, Store } from "./types";
+import type { Catalog, PublicOrder, SalesDashboard, Store } from "./types";
 
 const TOKEN_KEY = "hamburgueria.admin.token";
 
@@ -138,4 +138,30 @@ export const adminApi = {
     api(`/api/admin/orders/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
   patchPayment: (id: number, paid: boolean) =>
     api(`/api/admin/orders/${id}/payment`, { method: "PATCH", body: JSON.stringify({ paid }) }),
+  dashboard: (from: string, to: string) =>
+    api<SalesDashboard>(`/api/admin/dashboard?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  historyPreview: (from: string, to: string) =>
+    api<{ from: string; to: string; count: number }>(
+      `/api/admin/history/preview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    ),
+  historyExport: (from: string, to: string) =>
+    adminBlob(`/api/admin/history/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  historyClear: (from: string, to: string) =>
+    api<{ deleted: number }>(
+      `/api/admin/history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&confirm=true`,
+      { method: "DELETE" }
+    ),
 };
+
+async function adminBlob(path: string): Promise<Blob> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const res = await fetch(path, { headers });
+  if (!res.ok) {
+    throw Object.assign(new Error(await parseError(res)), { status: res.status });
+  }
+  return res.blob();
+}

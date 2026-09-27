@@ -1,10 +1,20 @@
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { getToken, setToken } from "../../api";
+import { AdminOrderMonitorProvider, useAdminOrderMonitor } from "./AdminOrderMonitor";
 
 export default function AdminLayout() {
   if (!getToken()) {
     return <Navigate to="/admin/login" replace />;
   }
+  return (
+    <AdminOrderMonitorProvider>
+      <AdminChrome />
+    </AdminOrderMonitorProvider>
+  );
+}
+
+function AdminChrome() {
+  const { soundOn, enableSound, disableSound } = useAdminOrderMonitor();
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-1.5 text-sm transition ${
       isActive ? "bg-ember text-white" : "text-mist hover:bg-coal hover:text-cream"
@@ -16,7 +26,10 @@ export default function AdminLayout() {
           <strong className="text-cream">
             <span className="text-ember">●</span> Admin
           </strong>
-          <nav className="flex flex-wrap gap-2">
+          <nav className="flex flex-wrap items-center gap-2">
+            <NavLink to="/admin/dashboard" className={link}>
+              Dashboard
+            </NavLink>
             <NavLink to="/admin" end className={link}>
               Pedidos
             </NavLink>
@@ -35,6 +48,23 @@ export default function AdminLayout() {
             <NavLink to="/admin/configuracoes" className={link}>
               Configurações
             </NavLink>
+            <button
+              type="button"
+              className={`rounded-lg border px-3 py-1.5 text-sm ${
+                soundOn
+                  ? "border-gold/40 text-gold"
+                  : "border-white/10 text-cream/80 hover:border-gold/30 hover:text-cream"
+              }`}
+              onClick={() => {
+                if (soundOn) {
+                  disableSound();
+                } else {
+                  void enableSound();
+                }
+              }}
+            >
+              {soundOn ? "🔔 Som ativado" : "🔔 Ativar som"}
+            </button>
             <button
               className="rounded-lg px-3 py-1.5 text-sm text-cheese/90 hover:text-cheese"
               onClick={() => {

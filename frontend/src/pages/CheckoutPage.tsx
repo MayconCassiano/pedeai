@@ -8,7 +8,7 @@ import CustomerHeader from "../components/CustomerHeader";
 import StepBack from "../components/StepBack";
 import { formatBRL } from "../money";
 import { buildOrderPreview } from "../orderPreview";
-import { sanitizePhoneInput } from "../phone";
+import { formatBrazilMobileMask, isValidBrazilMobile, PHONE_PLACEHOLDER, toBrazilE164 } from "../phone";
 import type { Catalog, FulfillmentType, PaymentMethod, Store } from "../types";
 import { openWhatsAppIfSuccess } from "../whatsapp";
 
@@ -20,7 +20,7 @@ export default function CheckoutPage() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const draft = useMemo(() => readCheckoutDraft(), []);
   const [name, setName] = useState(draft?.name ?? "");
-  const [phone, setPhone] = useState(draft?.phone ?? "");
+  const [phone, setPhone] = useState(() => formatBrazilMobileMask(draft?.phone ?? ""));
   const [type, setType] = useState<FulfillmentType>(draft?.type ?? "PICKUP");
   const [payment, setPayment] = useState<PaymentMethod>(draft?.payment ?? "PIX");
   const [street, setStreet] = useState(draft?.street ?? "");
@@ -63,6 +63,10 @@ export default function CheckoutPage() {
       return;
     }
     setError("");
+    if (!isValidBrazilMobile(phone)) {
+      setError("Informe um celular com DDD e 9 dígitos. Exemplo: (81) 99998-1042");
+      return;
+    }
     const before = readAttempt();
     const key = resolveCheckoutAttemptKey(fingerprint);
     console.info("[CHECKOUT] submit", {
@@ -74,7 +78,7 @@ export default function CheckoutPage() {
     setSending(true);
     const body = {
       customerName: name,
-      customerPhone: sanitizePhoneInput(phone),
+      customerPhone: toBrazilE164(phone),
       fulfillmentType: type,
       paymentMethod: payment,
       address:
@@ -104,7 +108,7 @@ export default function CheckoutPage() {
         `hamburgueria.order.${data.orderDate}.${data.orderCode}`,
         JSON.stringify(data)
       );
-      openWhatsAppIfSuccess(status, data.whatsappUrl);
+      openWhatsAppIfSuccess(status, data.whatsappUrl, data.message);
       navigate(`/pedido/${data.orderDate}/${data.orderCode}`);
     } catch (err: unknown) {
       // Keep the same attempt key so a network/timeout retry can replay safely.
@@ -143,11 +147,19 @@ export default function CheckoutPage() {
             {preview.lines.map((line) => (
               <li key={line.key} className="border-b border-white/5 pb-3 last:border-0 last:pb-0">
                 <p className="font-semibold text-cream">{line.name}</p>
-                {line.extrasLabel ? <p className="text-sm muted">{line.extrasLabel}</p> : null}
                 <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
                   <span className="text-mist">{line.quantity}x</span>
-                  <span className="tabular-nums text-cream">{formatBRL(line.amount)}</span>
+                  <span className="tabular-nums text-cream">{formatBRL(line.productAmount)}</span>
                 </div>
+                {line.extras.map((extra) => (
+                  <div key={extra.extraId} className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="muted">
+                      {extra.name}
+                      {extra.quantity > 1 ? ` ×${extra.quantity}` : ""}
+                    </span>
+                    <span className="tabular-nums text-cream">{formatBRL(extra.amount)}</span>
+                  </div>
+                ))}
               </li>
             ))}
           </ul>
@@ -191,11 +203,10 @@ export default function CheckoutPage() {
                   type="tel"
                   inputMode="numeric"
                   autoComplete="tel"
-                  pattern="[0-9]*"
-                  maxLength={32}
-                  placeholder="DDD + número para contato"
+                  maxLength={16}
+                  placeholder={PHONE_PLACEHOLDER}
                   value={phone}
-                  onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                  onChange={(e) => setPhone(formatBrazilMobileMask(e.target.value))}
                 />
               </div>
             </div>
