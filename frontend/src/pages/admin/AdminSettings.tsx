@@ -1,14 +1,37 @@
 import { FormEvent, useEffect, useState } from "react";
-import { adminApi } from "../../api";
+import { adminApi, setToken } from "../../api";
+import { validateEmailChange, validatePasswordChange } from "../../adminAccount";
+import { writeAdminNotice } from "../../adminAuth";
 import { isValidBrazilWhatsApp, normalizeBrazilWhatsApp } from "../../whatsappE164";
+
+function logoutAfterCredentialChange(notice: string) {
+  writeAdminNotice(notice);
+  setToken(null);
+  window.location.replace("/admin/login");
+}
 
 export default function AdminSettings() {
   const [form, setForm] = useState<any>(null);
   const [ok, setOk] = useState("");
   const [error, setError] = useState("");
+  const [accountEmail, setAccountEmail] = useState("");
+  const [emailForm, setEmailForm] = useState({ email: "", currentPassword: "" });
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmation: "",
+  });
+  const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   useEffect(() => {
     adminApi.settings().then((r) => setForm(r.data));
+    adminApi.account().then((r) => {
+      setAccountEmail(r.data.email);
+      setEmailForm((current) => ({ ...current, email: r.data.email }));
+    });
   }, []);
 
   async function onSubmit(e: FormEvent) {
@@ -39,46 +62,153 @@ export default function AdminSettings() {
     }
   }
 
+  async function onChangeEmail(e: FormEvent) {
+    e.preventDefault();
+    setEmailError("");
+    const validation = validateEmailChange(emailForm.email, emailForm.currentPassword, accountEmail);
+    if (validation) {
+      setEmailError(validation);
+      return;
+    }
+    setSavingEmail(true);
+    try {
+      await adminApi.changeEmail(emailForm.email, emailForm.currentPassword);
+      logoutAfterCredentialChange("E-mail atualizado. Entre novamente.");
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : "Não foi possível alterar o e-mail");
+      setSavingEmail(false);
+    }
+  }
+
+  async function onChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordError("");
+    const validation = validatePasswordChange(
+      passwordForm.currentPassword,
+      passwordForm.newPassword,
+      passwordForm.confirmation
+    );
+    if (validation) {
+      setPasswordError(validation);
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await adminApi.changePassword(passwordForm.currentPassword, passwordForm.newPassword);
+      logoutAfterCredentialChange("Senha atualizada. Entre novamente.");
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : "Não foi possível alterar a senha");
+      setSavingPassword(false);
+    }
+  }
+
   if (!form) {
     return <p className="muted">Carregando...</p>;
   }
 
   return (
-    <form onSubmit={onSubmit} className="card-surface max-w-xl space-y-3 p-6">
-      <h1 className="section-title">Configurações</h1>
-      <input className="field-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-      <label className="block space-y-1 text-sm text-cream/90">
-        WhatsApp
-        <input
-          className="field-input"
-          maxLength={32}
-          value={form.whatsappE164}
-          onChange={(e) => setForm({ ...form, whatsappE164: e.target.value })}
-          placeholder="558199981042"
-        />
-        <span className="block text-xs muted">Formato E.164, sem + e sem espaços. Brasil: 55 + DDD + número. Ex.: 558199981042</span>
-      </label>
-      <label className="block space-y-1 text-sm text-cream/90">
-        Instagram
-        <input
-          className="field-input"
-          value={form.instagramUrl ?? ""}
-          onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
-          placeholder="https://instagram.com/seu-perfil"
-        />
-      </label>
-      <label className="block space-y-1 text-sm text-cream/90">
-        Endereço
-        <textarea className="field-input" value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-      </label>
-      <label className="flex gap-2 text-cream/90"><input type="checkbox" className="accent-ember" checked={form.pickupEnabled} onChange={(e) => setForm({ ...form, pickupEnabled: e.target.checked })} />Retirada</label>
-      <label className="flex gap-2 text-cream/90"><input type="checkbox" className="accent-ember" checked={form.deliveryEnabled} onChange={(e) => setForm({ ...form, deliveryEnabled: e.target.checked })} />Entrega</label>
-      <input className="field-input" value={form.deliveryFee} onChange={(e) => setForm({ ...form, deliveryFee: e.target.value })} placeholder="Taxa de entrega" />
-      <input className="field-input" value={form.minOrderAmount ?? ""} onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value })} placeholder="Pedido mínimo" />
-      <input className="field-input" value={form.hoursText ?? ""} onChange={(e) => setForm({ ...form, hoursText: e.target.value })} placeholder="Horário" />
-      {error && <p className="text-sm text-flame">{error}</p>}
-      {ok && <p className="text-cheese">{ok}</p>}
-      <button className="btn-primary">Salvar</button>
-    </form>
+    <div className="space-y-6">
+      <form onSubmit={onSubmit} className="card-surface max-w-xl space-y-3 p-6">
+        <h1 className="section-title">Configurações</h1>
+        <input className="field-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <label className="block space-y-1 text-sm text-cream/90">
+          WhatsApp
+          <input
+            className="field-input"
+            maxLength={32}
+            value={form.whatsappE164}
+            onChange={(e) => setForm({ ...form, whatsappE164: e.target.value })}
+            placeholder="558199981042"
+          />
+          <span className="block text-xs muted">Formato E.164, sem + e sem espaços. Brasil: 55 + DDD + número. Ex.: 558199981042</span>
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Instagram
+          <input
+            className="field-input"
+            value={form.instagramUrl ?? ""}
+            onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
+            placeholder="https://instagram.com/seu-perfil"
+          />
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Endereço
+          <textarea className="field-input" value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        </label>
+        <label className="flex gap-2 text-cream/90"><input type="checkbox" className="accent-ember" checked={form.pickupEnabled} onChange={(e) => setForm({ ...form, pickupEnabled: e.target.checked })} />Retirada</label>
+        <label className="flex gap-2 text-cream/90"><input type="checkbox" className="accent-ember" checked={form.deliveryEnabled} onChange={(e) => setForm({ ...form, deliveryEnabled: e.target.checked })} />Entrega</label>
+        <input className="field-input" value={form.deliveryFee} onChange={(e) => setForm({ ...form, deliveryFee: e.target.value })} placeholder="Taxa de entrega" />
+        <input className="field-input" value={form.minOrderAmount ?? ""} onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value })} placeholder="Pedido mínimo" />
+        <input className="field-input" value={form.hoursText ?? ""} onChange={(e) => setForm({ ...form, hoursText: e.target.value })} placeholder="Horário" />
+        {error && <p className="text-sm text-flame">{error}</p>}
+        {ok && <p className="text-cheese">{ok}</p>}
+        <button className="btn-primary">Salvar</button>
+      </form>
+      <form onSubmit={onChangeEmail} className="card-surface max-w-xl space-y-3 p-6">
+        <h2 className="section-title text-lg">Segurança</h2>
+        <p className="text-sm muted">Altere o e-mail de acesso. A senha atual é obrigatória.</p>
+        <label className="block space-y-1 text-sm text-cream/90">
+          E-mail / login
+          <input
+            className="field-input"
+            type="email"
+            autoComplete="username"
+            value={emailForm.email}
+            onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })}
+          />
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Senha atual
+          <input
+            className="field-input"
+            type="password"
+            autoComplete="current-password"
+            value={emailForm.currentPassword}
+            onChange={(e) => setEmailForm({ ...emailForm, currentPassword: e.target.value })}
+          />
+        </label>
+        {emailError && <p className="text-sm text-flame">{emailError}</p>}
+        <button className="btn-primary" disabled={savingEmail}>
+          {savingEmail ? "Salvando..." : "Atualizar e-mail"}
+        </button>
+      </form>
+      <form onSubmit={onChangePassword} className="card-surface max-w-xl space-y-3 p-6">
+        <h2 className="section-title text-lg">Alterar senha</h2>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Senha atual
+          <input
+            className="field-input"
+            type="password"
+            autoComplete="current-password"
+            value={passwordForm.currentPassword}
+            onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+          />
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Nova senha
+          <input
+            className="field-input"
+            type="password"
+            autoComplete="new-password"
+            value={passwordForm.newPassword}
+            onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+          />
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Confirmar nova senha
+          <input
+            className="field-input"
+            type="password"
+            autoComplete="new-password"
+            value={passwordForm.confirmation}
+            onChange={(e) => setPasswordForm({ ...passwordForm, confirmation: e.target.value })}
+          />
+        </label>
+        {passwordError && <p className="text-sm text-flame">{passwordError}</p>}
+        <button className="btn-primary" disabled={savingPassword}>
+          {savingPassword ? "Salvando..." : "Atualizar senha"}
+        </button>
+      </form>
+    </div>
   );
 }

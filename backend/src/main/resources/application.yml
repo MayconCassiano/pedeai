@@ -29,11 +29,11 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:change-me-to-a-long-random-secret-at-least-32-chars}
-    expiration-ms: 28800000
+    secret: ${JWT_SECRET}
+    expiration-ms: ${JWT_EXPIRATION_MS:3600000}
   admin:
     email: ${ADMIN_EMAIL:admin@hamburgueria.local}
-    password: ${ADMIN_PASSWORD:admin123}
+    password: ${ADMIN_PASSWORD}
   cors:
     origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:8080,http://localhost,http://127.0.0.1:5173,http://127.0.0.1:8080,http://127.0.0.1}
   upload-dir: ${APP_UPLOAD_DIR:./uploads}
@@ -43,3 +43,8 @@ app:
     cleanup-cron: ${ORDER_CLEANUP_CRON:0 20 3 * * *}
   rate-limit:
     orders-per-minute: 20
+    login-attempts: 5
+    login-window-ms: 900000
+    trust-forwarded-headers: ${TRUST_FORWARDED_HEADERS:false}
+  security:
+    hsts-enabled: ${HSTS_ENABLED:false}

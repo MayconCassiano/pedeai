@@ -6,6 +6,15 @@ spring:
 app:
   jwt:
     secret: test-secret-key-must-be-at-least-32-chars
+    expiration-ms: 3600000
+  admin:
+    email: admin@hamburgueria.local
+    password: admin123
   rate-limit:
     orders-per-minute: 100000
+    login-attempts: 5
+    login-window-ms: 900000
+    trust-forwarded-headers: true
+  security:
+    hsts-enabled: false
   upload-dir: ${java.io.tmpdir}/hamburgueria-test-uploads

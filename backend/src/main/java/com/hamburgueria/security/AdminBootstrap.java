@@ -24,18 +24,24 @@ public class AdminBootstrap implements ApplicationRunner {
             @Value("${app.admin.password}") String password) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.email = email;
-        this.password = password;
+        this.email = email == null ? "" : email.trim().toLowerCase();
+        this.password = password == null ? "" : password;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        if (userRepository.findByEmail(email).isEmpty()) {
-            User user = new User();
-            user.setEmail(email);
-            user.setPasswordHash(passwordEncoder.encode(password));
-            user.setRole(Role.ADMIN);
-            userRepository.save(user);
+        if (userRepository.count() > 0) {
+            return;
         }
+        if (email.isBlank() || password.isBlank()) {
+            throw new IllegalStateException("ADMIN_EMAIL and ADMIN_PASSWORD must be set to create the initial admin");
+        }
+        User user = new User();
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setRole(Role.ADMIN);
+        user.setEnabled(true);
+        user.setTokenVersion(0);
+        userRepository.save(user);
     }
 }

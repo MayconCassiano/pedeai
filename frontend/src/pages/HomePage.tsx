@@ -102,13 +102,13 @@ export default function HomePage() {
           src="/assets/brand/art-banner-hero.png"
           alt=""
         />
-        <div className="mx-auto max-w-6xl px-4 pb-5 pt-8 sm:pb-10 sm:pt-16">
+        <div className="mx-auto max-w-6xl px-4 pb-4 pt-6 sm:pb-7 sm:pt-12">
           <h1 className="max-w-xl font-display text-[2.15rem] leading-[0.95] tracking-normal text-cream sm:text-6xl">
             O hit para
             <span className="block text-gold">sua fome.</span>
           </h1>
           {store && (
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-cream/80 sm:mt-6 sm:text-sm">
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-cream/80 sm:mt-4 sm:text-sm">
               {store.hoursText && <span>{store.hoursText}</span>}
               {store.address && <span className="muted hidden sm:inline">{store.address}</span>}
               <span>
@@ -122,7 +122,7 @@ export default function HomePage() {
 
         {catalog && categories.length > 0 && (
           <div className="sticky top-[8rem] z-30 border-t border-white/10 bg-transparent sm:static sm:border-0 sm:bg-transparent sm:backdrop-blur-none">
-            <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-3 sm:flex-wrap sm:overflow-visible sm:px-4 sm:pb-6">
+            <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-2.5 sm:flex-wrap sm:overflow-visible sm:px-4 sm:pb-4">
               <button
                 type="button"
                 className={`category-chip ${categoryId === "all" ? "category-chip-active" : ""}`}
@@ -342,7 +342,7 @@ function ProductSheet({
             )}
           </div>
 
-          <h2 id="product-sheet-title" className="mt-3 font-display text-[1.7rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-3xl">
+          <h2 id="product-sheet-title" className="mt-3 font-display text-[1.55rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.75rem]">
             {product.name}
           </h2>
           {product.description && <p className="mt-1.5 text-sm leading-relaxed text-mist">{product.description}</p>}

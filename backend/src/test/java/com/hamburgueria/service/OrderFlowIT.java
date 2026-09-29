@@ -553,7 +553,7 @@ class OrderFlowIT {
         mockMvc.perform(patch("/api/admin/orders/" + order.getId() + "/payment")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"paid\":true}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         assertThat(orderService.getById(order.getId()).isPaymentPaid()).isFalse();
 
         String token = jwtService.generate(

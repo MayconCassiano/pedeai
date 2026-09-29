@@ -274,7 +274,7 @@ export function ProductPostCard({ product, onOpen }: { product: Product; onOpen:
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3 sm:p-3.5">
         <div>
-          <h3 className="font-display text-[1.35rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.55rem]">
+          <h3 className="font-display text-[1.25rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.42rem]">
             {product.name}
           </h3>
           {product.description && (
@@ -333,7 +333,7 @@ export default function CategoryCarousel({
   return (
     <section id={`categoria-${id}`} className="min-w-0">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="flex min-w-0 items-center gap-2 font-display text-[1.7rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-3xl">
+        <h2 className="flex min-w-0 items-center gap-2 font-display text-[1.55rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.75rem]">
           <span className="text-base text-ember sm:text-lg" aria-hidden>
             ●
           </span>

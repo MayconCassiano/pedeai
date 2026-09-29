@@ -1,6 +1,17 @@
+import { adminUnauthorizedAction } from "./adminAuth";
 import type { Catalog, PublicOrder, SalesDashboard, Store } from "./types";
 
 const TOKEN_KEY = "hamburgueria.admin.token";
+
+function applyAdminUnauthorized(path: string, status: number) {
+  const action = adminUnauthorizedAction(status, path, window.location.pathname);
+  if (action.clearToken) {
+    setToken(null);
+  }
+  if (action.redirectToLogin) {
+    window.location.replace("/admin/login");
+  }
+}
 
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);
@@ -56,6 +67,7 @@ export async function api<T>(
   const { idempotencyKey: _ignored, ...rest } = options;
   const res = await fetch(path, { ...rest, headers });
   if (!res.ok) {
+    applyAdminUnauthorized(path, res.status);
     throw Object.assign(new Error(await parseError(res)), { status: res.status });
   }
   if (res.status === 204 || res.headers.get("content-length") === "0") {
@@ -118,7 +130,8 @@ export const adminApi = {
     form.append("file", file);
     const res = await fetch(`/api/admin/products/${id}/image`, { method: "POST", headers, body: form });
     if (!res.ok) {
-      throw new Error(await parseError(res));
+      applyAdminUnauthorized(`/api/admin/products/${id}/image`, res.status);
+      throw Object.assign(new Error(await parseError(res)), { status: res.status });
     }
     return res.json();
   },
@@ -151,6 +164,17 @@ export const adminApi = {
       `/api/admin/history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&confirm=true`,
       { method: "DELETE" }
     ),
+  account: () => api<{ email: string }>("/api/admin/account"),
+  changeEmail: (email: string, currentPassword: string) =>
+    api<void>("/api/admin/account/email", {
+      method: "PATCH",
+      body: JSON.stringify({ email, currentPassword }),
+    }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api<void>("/api/admin/account/password", {
+      method: "PATCH",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
 };
 
 async function adminBlob(path: string): Promise<Blob> {
@@ -161,6 +185,7 @@ async function adminBlob(path: string): Promise<Blob> {
   }
   const res = await fetch(path, { headers });
   if (!res.ok) {
+    applyAdminUnauthorized(path, res.status);
     throw Object.assign(new Error(await parseError(res)), { status: res.status });
   }
   return res.blob();

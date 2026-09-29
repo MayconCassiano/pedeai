@@ -130,7 +130,7 @@ class SalesDashboardIT {
 
         String token = adminToken();
         mockMvc.perform(get("/api/admin/dashboard").param("from", "2026-03-10").param("to", "2026-03-10"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/admin/dashboard")
                         .header("Authorization", "Bearer " + token)
                         .param("from", "2026-03-10")

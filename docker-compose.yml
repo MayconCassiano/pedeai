@@ -22,9 +22,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-hamburgueria}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-hamburgueria}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-hamburgueria}
-      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-secret-at-least-32-chars}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a random value with at least 32 characters}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@hamburgueria.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}
+      TRUST_FORWARDED_HEADERS: ${TRUST_FORWARDED_HEADERS:-true}
+      HSTS_ENABLED: ${HSTS_ENABLED:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:80,http://localhost:5173,http://127.0.0.1,http://127.0.0.1:80,http://127.0.0.1:5173}
       APP_UPLOAD_DIR: /data/uploads
     volumes:
