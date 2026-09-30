@@ -137,9 +137,37 @@ export default function AdminSettings() {
         </label>
         <label className="flex gap-2 text-cream/90"><input type="checkbox" className="accent-ember" checked={form.pickupEnabled} onChange={(e) => setForm({ ...form, pickupEnabled: e.target.checked })} />Retirada</label>
         <label className="flex gap-2 text-cream/90"><input type="checkbox" className="accent-ember" checked={form.deliveryEnabled} onChange={(e) => setForm({ ...form, deliveryEnabled: e.target.checked })} />Entrega</label>
-        <input className="field-input" value={form.deliveryFee} onChange={(e) => setForm({ ...form, deliveryFee: e.target.value })} placeholder="Taxa de entrega" />
-        <input className="field-input" value={form.minOrderAmount ?? ""} onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value })} placeholder="Pedido mínimo" />
-        <input className="field-input" value={form.hoursText ?? ""} onChange={(e) => setForm({ ...form, hoursText: e.target.value })} placeholder="Horário" />
+        <label className="block space-y-1 text-sm text-cream/90">
+          Taxa de entrega (R$)
+          <input
+            className="field-input"
+            inputMode="decimal"
+            value={form.deliveryFee}
+            onChange={(e) => setForm({ ...form, deliveryFee: e.target.value })}
+            placeholder="Ex.: 8,00"
+          />
+          <span className="block text-xs muted">Valor em reais cobrado quando o pedido for para entrega.</span>
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Pedido mínimo (R$)
+          <input
+            className="field-input"
+            inputMode="decimal"
+            value={form.minOrderAmount ?? ""}
+            onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value })}
+            placeholder="Ex.: 0"
+          />
+          <span className="block text-xs muted">Valor mínimo do pedido. Use 0 se não houver mínimo.</span>
+        </label>
+        <label className="block space-y-1 text-sm text-cream/90">
+          Horário de funcionamento
+          <input
+            className="field-input"
+            value={form.hoursText ?? ""}
+            onChange={(e) => setForm({ ...form, hoursText: e.target.value })}
+            placeholder="Ex.: Ter–Dom 18h–23h"
+          />
+        </label>
         {error && <p className="text-sm text-flame">{error}</p>}
         {ok && <p className="text-cheese">{ok}</p>}
         <button className="btn-primary">Salvar</button>

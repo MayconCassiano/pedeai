@@ -4,6 +4,12 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
   html {
     color-scheme: dark;
@@ -16,6 +22,7 @@
     background: #0a0a0a;
     color: #f4efe6;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
 
   ::selection {
@@ -26,7 +33,7 @@
 
 @layer components {
   .page-shell {
-    @apply min-h-screen text-cream;
+    @apply min-h-screen overflow-x-hidden text-cream;
     background: #0a0a0a;
   }
 
@@ -94,19 +101,24 @@
   }
 
   .field-input {
-    @apply w-full rounded-xl border border-white/10 bg-[#161616] px-4 py-3 text-cream outline-none transition placeholder:text-mist/50 focus:border-gold/50;
+    @apply w-full rounded-xl border border-white/10 bg-[#161616] px-4 py-3 text-base text-cream outline-none placeholder:text-mist/50 focus:border-gold/50;
+    min-height: 2.75rem;
+    transition: border-color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-full bg-flame px-5 py-2.5 text-sm font-semibold text-cream transition hover:bg-wine disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-full bg-flame px-5 py-2.5 text-sm font-semibold text-cream hover:bg-wine disabled:opacity-60;
+    min-height: 2.75rem;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center rounded-full border border-white/10 bg-[#1a1a1a] px-5 py-2.5 text-sm font-semibold text-gold transition hover:border-gold/40;
+    @apply inline-flex items-center justify-center rounded-full border border-white/10 bg-[#1a1a1a] px-5 py-2.5 text-sm font-semibold text-gold hover:border-gold/40;
+    min-height: 2.75rem;
   }
 
   .btn-whatsapp {
-    @apply inline-flex items-center justify-center rounded-full bg-green-700 px-4 py-2.5 font-semibold text-white transition hover:bg-green-600;
+    @apply inline-flex items-center justify-center rounded-full bg-green-700 px-4 py-2.5 font-semibold text-white hover:bg-green-600;
+    min-height: 2.75rem;
   }
 
   .section-title {
@@ -130,11 +142,11 @@
   }
 
   .category-chip {
-    @apply inline-flex shrink-0 items-center justify-center whitespace-nowrap border border-solid px-4 py-2 text-sm font-semibold uppercase tracking-[0.14em] text-gold transition;
+    @apply inline-flex shrink-0 items-center justify-center whitespace-nowrap border border-solid px-4 py-2 text-sm font-semibold uppercase tracking-[0.14em] text-gold;
     border-radius: 9999px;
     border-color: rgba(255, 255, 255, 0.12);
     background-color: #14110f;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
 
   .category-chip-active {
@@ -212,8 +224,8 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
     padding: 0;
     border-radius: 999px;
     background: #9b2020;
@@ -244,6 +256,50 @@
     @apply absolute left-2 top-2 rounded-full bg-black/75 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-cream;
   }
 
+  .promo-badge {
+    @apply inline-flex items-center rounded-full border border-gold/40 bg-[#1a1408] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gold;
+  }
+
+  .promo-badge.is-locked {
+    @apply border-white/20 bg-black/35 text-gold/80;
+  }
+
+  .promo-badge.is-unlocked {
+    @apply border-gold/70 bg-gold/15;
+  }
+
+  .promo-hint {
+    @apply mt-1.5 max-w-[20rem] text-[11px] leading-snug text-mist;
+  }
+
+  .promo-hint.is-unlocked {
+    @apply text-gold/90;
+  }
+
+  .product-carousel-media .promo-badge {
+    @apply absolute right-2 top-2;
+  }
+
+  .price-was {
+    @apply mb-0.5 text-xs text-mist line-through;
+  }
+
+  .promo-banner {
+    @apply mx-auto mt-3 max-w-6xl px-4;
+  }
+
+  .promo-banner-card {
+    @apply rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-sm text-cream/90;
+  }
+
+  .promo-banner-card.is-unlocked {
+    @apply border-gold/50 bg-gold/15;
+  }
+
+  .cart-totals-strip {
+    @apply sticky bottom-0 z-40 border-t border-white/10 bg-[#0d0d0d]/95 px-4 py-3 backdrop-blur;
+  }
+
   .product-carousel-add:disabled {
     cursor: not-allowed;
     opacity: 0.45;
@@ -270,7 +326,8 @@
   }
 
   .step-back {
-    @apply inline-flex text-sm font-medium text-mist transition hover:text-gold;
+    @apply inline-flex items-center text-sm font-medium text-mist hover:text-gold;
+    min-height: 2.75rem;
   }
 
   .checkout-section {
@@ -311,11 +368,13 @@
   }
 
   .qty-stepper {
-    @apply inline-flex items-center gap-3 rounded-full border border-white/10 bg-[#161616] px-3 py-1.5;
+    @apply inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#161616] px-1.5;
   }
 
   .qty-stepper button {
-    @apply grid h-7 w-7 place-items-center rounded-full text-lg leading-none text-cream/80 hover:text-gold;
+    @apply grid place-items-center rounded-full text-lg leading-none text-cream/80 hover:text-gold;
+    width: 2.75rem;
+    height: 2.75rem;
   }
 
   .segmented {
@@ -323,7 +382,7 @@
   }
 
   .segmented-btn {
-    @apply rounded-full px-3 py-2 text-center text-xs font-semibold uppercase tracking-[0.14em] text-mist;
+    @apply flex min-h-11 items-center justify-center rounded-full px-3 py-2 text-center text-xs font-semibold uppercase tracking-[0.14em] text-mist;
   }
 
   .segmented-btn-active {
@@ -425,9 +484,9 @@
   inset: 0;
   z-index: 40;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 16px;
+  padding: var(--sheet-top, 13.5rem) 1rem 1rem;
 }
 
 .product-sheet-backdrop {
@@ -564,11 +623,279 @@
   }
 }
 
+.page-enter {
+  animation: page-in var(--motion-base) var(--motion-ease) both;
+}
+
+.cart-morph-shell {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+  animation: cart-morph-shell 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-morph-icon {
+  position: fixed;
+  top: var(--iy);
+  left: var(--ix);
+  z-index: 46;
+  display: grid;
+  width: var(--iw);
+  height: var(--ih);
+  place-items: center;
+  color: #f5c518;
+  pointer-events: none;
+  animation: cart-morph-icon 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-morph-content {
+  position: relative;
+  z-index: 47;
+  animation: cart-morph-content 400ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+}
+
+.cart-morph.is-active .page-shell {
+  background: transparent;
+}
+
+@keyframes cart-morph-shell {
+  from {
+    border-radius: 999px;
+    background: #161616;
+    box-shadow: 0 0 0 1px rgba(245, 197, 24, 0.28);
+    transform: translate3d(var(--ox), var(--oy), 0) scale(var(--sx), var(--sy));
+  }
+  to {
+    border-radius: 0;
+    background: #0a0a0a;
+    box-shadow: 0 0 0 0 rgba(245, 197, 24, 0);
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes cart-morph-icon {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cart-morph-content {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tap-feedback,
+.btn-primary,
+.btn-secondary,
+.btn-whatsapp,
+.category-chip,
+.product-carousel-add,
+.segmented-btn,
+.header-cart,
+.step-back,
+.qty-stepper button {
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.tap-feedback:active,
+.btn-primary:active:not(:disabled),
+.btn-secondary:active,
+.btn-whatsapp:active,
+.category-chip:active,
+.product-carousel-add:active:not(:disabled),
+.segmented-btn:active,
+.header-cart:active,
+.qty-stepper button:active {
+  transform: scale(0.97);
+}
+
+.cart-badge {
+  animation: badge-pop var(--motion-base) var(--motion-ease);
+}
+
+.loading-pulse {
+  animation: loading-fade 900ms ease-in-out infinite alternate;
+}
+
+.added-toast {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 1rem;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(245, 197, 24, 0.3);
+  border-radius: 1rem;
+  background: rgba(20, 17, 15, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  animation: toast-in var(--motion-base) var(--motion-ease) both;
+}
+
+.extra-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+  background: #14110f;
+  color: rgba(244, 239, 230, 0.9);
+  font-size: 0.875rem;
+}
+
+.checkout-line {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  animation: line-in var(--motion-fast) var(--motion-ease) both;
+}
+
+.checkout-line:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.checkout-section-enter {
+  animation: page-in var(--motion-base) var(--motion-ease) both;
+}
+
+.checkout-sticky-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding: 0.85rem 0 calc(0.85rem + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(10, 10, 10, 0.88) 0%, #0a0a0a 40%);
+}
+
+.feedback-error {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgba(155, 28, 31, 0.45);
+  border-radius: 0.85rem;
+  background: rgba(155, 28, 31, 0.12);
+  color: #f3b4b4;
+  animation: toast-in var(--motion-fast) var(--motion-ease) both;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0.55;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    opacity: 0.55;
+    transform: scale(0.78);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes loading-fade {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 640px) {
+  .added-toast {
+    right: 1.5rem;
+    left: auto;
+    width: min(24rem, calc(100vw - 3rem));
+  }
+
+  .product-sheet {
+    padding-top: var(--sheet-top, 16rem);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .cart-morph-shell,
+  .cart-morph-icon,
+  .cart-morph-content,
+  .added-toast,
+  .checkout-line,
+  .checkout-section-enter,
+  .feedback-error,
+  .cart-badge,
+  .loading-pulse,
   .product-sheet-backdrop,
   .product-sheet-backdrop.is-closing,
   .product-sheet-panel,
   .product-sheet-panel.is-closing {
     animation: none;
+  }
+
+  .tap-feedback:active,
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active,
+  .btn-whatsapp:active,
+  .category-chip:active,
+  .product-carousel-add:active:not(:disabled),
+  .segmented-btn:active,
+  .header-cart:active,
+  .qty-stepper button:active {
+    transform: none;
   }
 }

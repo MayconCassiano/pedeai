@@ -15,10 +15,7 @@ export type CheckoutDraft = {
 };
 
 export function previousCheckoutStep(pathname: string): string | null {
-  if (pathname === "/checkout") {
-    return "/carrinho";
-  }
-  if (pathname === "/carrinho") {
+  if (pathname === "/checkout" || pathname === "/carrinho") {
     return "/";
   }
   return null;

@@ -10,11 +10,13 @@ import com.hamburgueria.domain.OrderStatus;
 import com.hamburgueria.domain.Product;
 import com.hamburgueria.domain.StoreSettings;
 import com.hamburgueria.service.CatalogAdminService;
+import com.hamburgueria.service.DiscountService;
 import com.hamburgueria.service.ImageStorageService;
 import com.hamburgueria.service.OrderQueryService;
 import com.hamburgueria.service.OrderService;
 import com.hamburgueria.service.StoreSettingsService;
 import com.hamburgueria.web.dto.CatalogDtos;
+import com.hamburgueria.web.dto.DiscountDtos;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,18 +41,21 @@ public class AdminController {
     private final OrderService orderService;
     private final OrderQueryService orderQueryService;
     private final ImageStorageService imageStorageService;
+    private final DiscountService discountService;
 
     public AdminController(
             CatalogAdminService catalogAdminService,
             StoreSettingsService storeSettingsService,
             OrderService orderService,
             OrderQueryService orderQueryService,
-            ImageStorageService imageStorageService) {
+            ImageStorageService imageStorageService,
+            DiscountService discountService) {
         this.catalogAdminService = catalogAdminService;
         this.storeSettingsService = storeSettingsService;
         this.orderService = orderService;
         this.orderQueryService = orderQueryService;
         this.imageStorageService = imageStorageService;
+        this.discountService = discountService;
     }
 
     @GetMapping("/categories")
@@ -151,6 +156,34 @@ public class AdminController {
         catalogAdminService.deleteExtra(id);
     }
 
+    @GetMapping("/discounts")
+    public List<DiscountDtos.DiscountResponse> discounts() {
+        return discountService.list();
+    }
+
+    @PostMapping("/discounts")
+    public DiscountDtos.DiscountResponse createDiscount(
+            @jakarta.validation.Valid @RequestBody DiscountDtos.DiscountBody body) {
+        return discountService.create(body);
+    }
+
+    @PutMapping("/discounts/{id}")
+    public DiscountDtos.DiscountResponse updateDiscount(
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody DiscountDtos.DiscountBody body) {
+        return discountService.update(id, body);
+    }
+
+    @PatchMapping("/discounts/{id}/active")
+    public DiscountDtos.DiscountResponse patchDiscountActive(
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody DiscountDtos.ActivePatch body) {
+        return discountService.setActive(id, body.active());
+    }
+
+    @DeleteMapping("/discounts/{id}")
+    public void deleteDiscount(@PathVariable Long id) {
+        discountService.delete(id);
+    }
+
     @GetMapping("/settings")
     public StoreSettings settings() {
         return storeSettingsService.get();
@@ -247,6 +280,8 @@ public class AdminController {
         map.put("addressNeighborhood", o.getAddressNeighborhood());
         map.put("addressCity", o.getAddressCity());
         map.put("subtotal", o.getSubtotal());
+        map.put("discountName", o.getDiscountName());
+        map.put("discountAmount", o.getDiscountAmount());
         map.put("deliveryFee", o.getDeliveryFee());
         map.put("whatsappUrl", o.getWhatsappUrl());
         map.put("whatsappMessage", o.getWhatsappMessage());

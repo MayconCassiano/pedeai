@@ -60,6 +60,9 @@ public final class WhatsAppMessageBuilder {
         sb.append(DIVIDER).append('\n');
         sb.append("RESUMO\n");
         sb.append("Subtotal: ").append(money(order.getSubtotal())).append('\n');
+        if (order.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
+            sb.append("Desconto: ").append(money(order.getDiscountAmount())).append('\n');
+        }
         sb.append("Frete: ").append(money(order.getDeliveryFee())).append('\n');
         sb.append("TOTAL: ").append(money(order.getTotal())).append("\n\n");
         sb.append("Forma de pagamento: ").append(label(order.getPaymentMethod())).append('\n');

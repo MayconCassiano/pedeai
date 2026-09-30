@@ -599,9 +599,27 @@ export default function AdminOrders() {
               </li>
             ))}
           </ul>
-          <p className="price-tag mt-3">
-            Total {Number(detail.total).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-          </p>
+          <div className="mt-3 space-y-1 text-sm">
+            {detail.subtotal != null && (
+              <p className="muted">
+                Subtotal {Number(detail.subtotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+              </p>
+            )}
+            {Number(detail.discountAmount) > 0 && (
+              <p className="muted">
+                Desconto{detail.discountName ? ` · ${detail.discountName}` : ""} -
+                {Number(detail.discountAmount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+              </p>
+            )}
+            {detail.deliveryFee != null && Number(detail.deliveryFee) > 0 && (
+              <p className="muted">
+                Frete {Number(detail.deliveryFee).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+              </p>
+            )}
+            <p className="price-tag">
+              Total {Number(detail.total).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+            </p>
+          </div>
           <div className="mt-5 rounded-xl border border-white/10 bg-ink/60 p-3 sm:p-4">
             <StatusProgress
               steps={steps}

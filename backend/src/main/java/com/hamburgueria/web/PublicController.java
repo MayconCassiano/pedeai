@@ -6,11 +6,14 @@ import com.hamburgueria.domain.StoreSettings;
 import com.hamburgueria.repository.CategoryRepository;
 import com.hamburgueria.repository.ProductRepository;
 import com.hamburgueria.service.CatalogAdminService;
+import com.hamburgueria.service.DiscountService;
 import com.hamburgueria.service.ImageStorageService;
 import com.hamburgueria.service.OrderService;
 import com.hamburgueria.service.StoreSettingsService;
 import com.hamburgueria.web.dto.CatalogDtos;
 import com.hamburgueria.web.dto.PublicCreateOrderRequest;
+import com.hamburgueria.web.dto.PublicOrderPreviewRequest;
+import com.hamburgueria.web.dto.PublicOrderPreviewResponse;
 import com.hamburgueria.web.dto.PublicOrderResponse;
 import jakarta.validation.Valid;
 import java.nio.file.Path;
@@ -37,6 +40,7 @@ public class PublicController {
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final CatalogAdminService catalogAdminService;
+    private final DiscountService discountService;
     private final OrderService orderService;
     private final ImageStorageService imageStorageService;
 
@@ -45,12 +49,14 @@ public class PublicController {
             CategoryRepository categoryRepository,
             ProductRepository productRepository,
             CatalogAdminService catalogAdminService,
+            DiscountService discountService,
             OrderService orderService,
             ImageStorageService imageStorageService) {
         this.storeSettingsService = storeSettingsService;
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.catalogAdminService = catalogAdminService;
+        this.discountService = discountService;
         this.orderService = orderService;
         this.imageStorageService = imageStorageService;
     }
@@ -95,7 +101,12 @@ public class PublicController {
             }
             categories.add(new CatalogDtos.PublicCategory(category.getId(), category.getName(), products));
         }
-        return new CatalogDtos.PublicCatalog(categories, extraDtos);
+        return new CatalogDtos.PublicCatalog(categories, extraDtos, discountService.currentPublic());
+    }
+
+    @PostMapping("/order-preview")
+    public PublicOrderPreviewResponse previewOrder(@Valid @RequestBody PublicOrderPreviewRequest request) {
+        return orderService.preview(request);
     }
 
     @PostMapping("/orders")

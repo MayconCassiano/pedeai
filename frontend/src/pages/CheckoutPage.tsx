@@ -1,20 +1,22 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { publicApi } from "../api";
-import { cartFingerprint, clearCart, loadCart } from "../cart";
+import { applyServerTotals, buildOrderPreview } from "../orderPreview";
+import { useServerOrderTotals } from "../useServerOrderTotals";
+import { cartFingerprint, clearCart, loadCart, saveCart } from "../cart";
 import { clearCheckoutAttempt, readAttempt, resolveCheckoutAttemptKey } from "../checkoutAttempt";
-import { clearCheckoutDraft, readCheckoutDraft, writeCheckoutDraft } from "../checkoutDraft";
+import { clearCheckoutDraft, previousCheckoutStep, readCheckoutDraft, writeCheckoutDraft } from "../checkoutDraft";
+import CartMorph from "../components/CartMorph";
 import CustomerHeader from "../components/CustomerHeader";
 import StepBack from "../components/StepBack";
 import { formatBRL } from "../money";
-import { buildOrderPreview } from "../orderPreview";
 import { formatBrazilMobileMask, isValidBrazilMobile, PHONE_PLACEHOLDER, toBrazilE164 } from "../phone";
-import type { Catalog, FulfillmentType, PaymentMethod, Store } from "../types";
+import type { CartItem, Catalog, FulfillmentType, PaymentMethod, Store } from "../types";
 import { openWhatsAppIfSuccess } from "../whatsapp";
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const [items] = useState(() => loadCart());
+  const [items, setItems] = useState<CartItem[]>(() => loadCart());
   const fingerprint = useMemo(() => cartFingerprint(items), [items]);
   const [store, setStore] = useState<Store | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -30,7 +32,9 @@ export default function CheckoutPage() {
   const [city, setCity] = useState(draft?.city ?? "");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const serverTotals = useServerOrderTotals(items, type);
   const submittingRef = useRef(false);
+  const backTo = previousCheckoutStep("/checkout") ?? "/";
 
   useEffect(() => {
     publicApi.store().then((r) => {
@@ -52,14 +56,26 @@ export default function CheckoutPage() {
     writeCheckoutDraft({ name, phone, type, payment, street, number, complement, neighborhood, city });
   }, [name, phone, type, payment, street, number, complement, neighborhood, city]);
 
-  const preview = useMemo(
+  const localPreview = useMemo(
     () => buildOrderPreview(items, store, type, catalog),
     [items, store, type, catalog]
   );
+  const preview = serverTotals ? applyServerTotals(localPreview, serverTotals) : localPreview;
+
+  function updateItems(next: CartItem[]) {
+    saveCart(next);
+    setItems(next);
+  }
+
+  function setQuantity(key: string, quantity: number) {
+    updateItems(
+      items.map((item) => (item.key === key ? { ...item, quantity: Math.max(1, quantity) } : item))
+    );
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submittingRef.current || sending) {
+    if (submittingRef.current || sending || items.length === 0) {
       return;
     }
     setError("");
@@ -121,53 +137,119 @@ export default function CheckoutPage() {
 
   if (items.length === 0) {
     return (
+      <CartMorph>
       <div className="page-shell">
         <CustomerHeader store={store} />
-        <div className="mx-auto max-w-3xl px-4 pt-4">
-          <StepBack to="/carrinho" />
-        </div>
-        <p className="muted p-8">Carrinho vazio.</p>
+        <main className="mx-auto max-w-3xl px-4 pb-7 pt-4 sm:pb-10">
+          <StepBack to={backTo} />
+          <h1 className="page-title mt-4 text-center">Seu pedido</h1>
+          <p className="mt-3 text-center text-sm muted">Nenhum item ainda.</p>
+          <div className="card-surface mt-8 p-8 text-center">
+            <p className="muted">Seu carrinho está vazio.</p>
+            <Link to="/" className="btn-primary mt-5 inline-flex min-h-11">
+              Ver cardápio
+            </Link>
+          </div>
+        </main>
       </div>
+      </CartMorph>
     );
   }
 
   return (
+    <CartMorph>
     <div className="page-shell">
       <CustomerHeader store={store} />
       <main className="mx-auto max-w-3xl px-4 pb-7 pt-4 sm:pb-10">
-        <StepBack to="/carrinho" />
+        <StepBack to={backTo} />
         <h1 className="page-title mt-4 text-center">Revisão do pedido</h1>
         <p className="mt-3 text-center text-sm muted">
-          A forma de pagamento é só uma informação para a hamburgueria. O site não processa pagamentos.
+          Confira os itens, preencha seus dados e confirme. A forma de pagamento é só uma informação
+          para a hamburgueria. O site não processa pagamentos.
         </p>
 
         <section className="card-surface mt-6 p-4 text-cream/90 sm:p-5">
-          <h2 className="checkout-section-title">Seu pedido</h2>
-          <ul className="mt-4 space-y-3">
-            {preview.lines.map((line) => (
-              <li key={line.key} className="border-b border-white/5 pb-3 last:border-0 last:pb-0">
-                <p className="font-semibold text-cream">{line.name}</p>
-                <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
-                  <span className="text-mist">{line.quantity}x</span>
-                  <span className="tabular-nums text-cream">{formatBRL(line.productAmount)}</span>
-                </div>
-                {line.extras.map((extra) => (
-                  <div key={extra.extraId} className="mt-1 flex items-baseline justify-between gap-3 text-sm">
-                    <span className="muted">
-                      {extra.name}
-                      {extra.quantity > 1 ? ` ×${extra.quantity}` : ""}
-                    </span>
-                    <span className="tabular-nums text-cream">{formatBRL(extra.amount)}</span>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="checkout-section-title">Seu pedido</h2>
+            <Link to="/" className="text-xs font-semibold uppercase tracking-[0.12em] text-gold/90 hover:text-gold">
+              Adicionar itens
+            </Link>
+          </div>
+          <ul className="mt-4 space-y-4">
+            {items.map((item) => {
+              const line = preview.lines.find((entry) => entry.key === item.key);
+              if (!line) {
+                return null;
+              }
+              return (
+                <li key={item.key} className="checkout-line">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-cream">{line.name}</p>
+                    {item.extras.length > 0 && (
+                      <p className="mt-1 text-sm text-mist">
+                        Adicionais: {item.extras.map((e) => `${e.name}${e.quantity > 1 ? ` ×${e.quantity}` : ""}`).join(", ")}
+                      </p>
+                    )}
+                    {item.notes && <p className="mt-1 text-sm text-cream/80">Obs: {item.notes}</p>}
+                    <div className="mt-2 space-y-1 text-sm">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-mist">Produto</span>
+                        <span className="tabular-nums text-cream">{formatBRL(line.productAmount)}</span>
+                      </div>
+                      {line.extras.map((extra) => (
+                        <div key={extra.extraId} className="flex items-baseline justify-between gap-3">
+                          <span className="muted">
+                            {extra.name}
+                            {extra.quantity > 1 ? ` ×${extra.quantity}` : ""}
+                          </span>
+                          <span className="tabular-nums text-cream">{formatBRL(extra.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                ))}
-              </li>
-            ))}
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <div className="qty-stepper">
+                      <button
+                        type="button"
+                        aria-label="Diminuir quantidade"
+                        onClick={() => setQuantity(item.key, item.quantity - 1)}
+                      >
+                        −
+                      </button>
+                      <span className="min-w-6 text-center text-sm tabular-nums text-cream" aria-live="polite">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Aumentar quantidade"
+                        onClick={() => setQuantity(item.key, item.quantity + 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="min-h-11 text-sm font-medium text-flame hover:text-gold"
+                      onClick={() => updateItems(items.filter((entry) => entry.key !== item.key))}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
           <dl className="order-summary-totals">
             <div>
               <dt>Subtotal</dt>
               <dd>{formatBRL(preview.subtotal)}</dd>
             </div>
+            {preview.discountAmount > 0 && (
+              <div>
+                <dt>{preview.discountName ? `Desconto · ${preview.discountName}` : "Desconto"}</dt>
+                <dd>-{formatBRL(preview.discountAmount)}</dd>
+              </div>
+            )}
             {preview.showFreight && (
               <div>
                 <dt>Frete</dt>
@@ -181,7 +263,7 @@ export default function CheckoutPage() {
           </dl>
         </section>
 
-        <form onSubmit={onSubmit} className="card-surface mt-6 space-y-5 p-5 sm:p-6">
+        <form id="checkout-form" onSubmit={onSubmit} className="card-surface mt-6 space-y-5 p-5 sm:p-6">
           <section className="checkout-section">
             <h2 className="checkout-section-title">Dados do cliente</h2>
             <div className="space-y-3">
@@ -214,6 +296,7 @@ export default function CheckoutPage() {
 
           <section className="checkout-section">
             <h2 className="checkout-section-title">Entrega</h2>
+            {!store && <p className="loading-pulse text-sm muted">Carregando opções…</p>}
             <div
               className={`segmented ${store?.pickupEnabled && store?.deliveryEnabled ? "grid-cols-2" : "grid-cols-1"}`}
             >
@@ -243,7 +326,7 @@ export default function CheckoutPage() {
           </section>
 
           {type === "DELIVERY" && (
-            <section className="checkout-section">
+            <section className="checkout-section checkout-section-enter">
               <h2 className="checkout-section-title">Endereço</h2>
               <div className="grid gap-3 md:grid-cols-2">
                 <input className="field-input" required placeholder="Rua" value={street} onChange={(e) => setStreet(e.target.value)} />
@@ -276,12 +359,29 @@ export default function CheckoutPage() {
             </div>
           </section>
 
-          {error && <p className="whitespace-pre-line text-flame">{error}</p>}
-          <button disabled={sending} className="btn-primary w-full !py-3 text-base">
+          {error && (
+            <p className="feedback-error whitespace-pre-line" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+
+        <div className="checkout-sticky-bar">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-[0.14em] text-mist">Total</p>
+            <p className="text-lg font-bold tabular-nums text-gold">{formatBRL(preview.total)}</p>
+          </div>
+          <button
+            type="submit"
+            form="checkout-form"
+            disabled={sending}
+            className="btn-primary min-h-11 min-w-[10.5rem] !py-3 text-base"
+          >
             {sending ? "Enviando..." : "Confirmar pedido"}
           </button>
-        </form>
+        </div>
       </main>
     </div>
+    </CartMorph>
   );
 }

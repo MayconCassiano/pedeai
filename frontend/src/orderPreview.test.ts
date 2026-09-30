@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { formatBRL } from "./money";
-import { buildOrderPreview, lineAmount, previewDeliveryFee, shouldShowFreight } from "./orderPreview";
+import {
+  applyServerTotals,
+  buildOrderPreview,
+  lineAmount,
+  previewDeliveryFee,
+  shouldShowFreight,
+} from "./orderPreview";
 import type { CartItem, Catalog, Store } from "./types";
 
 const store: Store = {
@@ -195,5 +201,96 @@ describe("order preview", () => {
       unitPrice: 10,
     });
     expect(lineAmount(stale, catalog)).toBeCloseTo(29.9);
+  });
+
+  it("applies catalog discount locally and lets the backend overwrite confirmed totals", () => {
+    const local = buildOrderPreview(
+      [item({ productId: 2, name: "burg1", quantity: 1 })],
+      store,
+      "DELIVERY",
+      catalog
+    );
+    expect(local.discountAmount).toBe(0);
+    expect(local.total).toBeCloseTo(30);
+    const merged = applyServerTotals(local, {
+      subtotal: 20,
+      discountName: "Promo",
+      discountAmount: 5,
+      deliveryFee: 10,
+      total: 25,
+    });
+    expect(merged.subtotal).toBe(20);
+    expect(merged.discountName).toBe("Promo");
+    expect(merged.discountAmount).toBe(5);
+    expect(merged.deliveryFee).toBe(10);
+    expect(merged.total).toBe(25);
+  });
+
+  it("shows and hides a R$ 50 minimum as the eligible subtotal crosses the threshold", () => {
+    const withMin: Catalog = {
+      ...catalog,
+      discounts: [
+        {
+          name: "teste 10%",
+          valueType: "PERCENT",
+          value: 10,
+          scope: "CATEGORY",
+          categoryIds: [1],
+          categoryNames: ["Burgers"],
+          minOrderAmount: 50,
+        },
+      ],
+    };
+    const below = buildOrderPreview(
+      [item({ productId: 2, name: "burg1", quantity: 2 })],
+      store,
+      "PICKUP",
+      withMin
+    );
+    expect(below.subtotal).toBeCloseTo(40);
+    expect(below.discountAmount).toBe(0);
+    expect(below.total).toBeCloseTo(40);
+
+    const exact = buildOrderPreview(
+      [item({ productId: 2, name: "burg1", quantity: 3 })],
+      store,
+      "PICKUP",
+      withMin
+    );
+    expect(exact.subtotal).toBeCloseTo(60);
+    expect(exact.discountName).toBe("teste 10%");
+    expect(exact.discountAmount).toBeCloseTo(6);
+    expect(exact.total).toBeCloseTo(54);
+
+    const justUnder = buildOrderPreview(
+      [
+        item({ productId: 1, name: "Classic Burger", quantity: 1 }),
+        item({ productId: 2, name: "burg1", quantity: 1 }),
+      ],
+      store,
+      "PICKUP",
+      withMin
+    );
+    expect(justUnder.subtotal).toBeCloseTo(49.9);
+    expect(justUnder.discountAmount).toBe(0);
+
+    const atMin = buildOrderPreview(
+      [item({ productId: 2, name: "burg1", quantity: 1 })],
+      store,
+      "PICKUP",
+      {
+        ...withMin,
+        categories: [
+          {
+            id: 1,
+            name: "Burgers",
+            products: [{ ...catalog.categories[0].products[1], price: 50 }],
+          },
+        ],
+      }
+    );
+    expect(atMin.subtotal).toBeCloseTo(50);
+    expect(atMin.discountAmount).toBeCloseTo(5);
+    expect(atMin.total).toBeCloseTo(45);
   });
 });

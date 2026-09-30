@@ -29,7 +29,17 @@ public class CatalogDtos {
 
     public record PublicCategory(Long id, String name, List<PublicProduct> products) {}
 
-    public record PublicCatalog(List<PublicCategory> categories, List<PublicExtra> extras) {}
+    public record PublicDiscount(
+            String name,
+            String valueType,
+            BigDecimal value,
+            String scope,
+            List<Long> categoryIds,
+            List<String> categoryNames,
+            BigDecimal minOrderAmount) {}
+
+    public record PublicCatalog(
+            List<PublicCategory> categories, List<PublicExtra> extras, List<PublicDiscount> discounts) {}
 
     public record CategoryBody(String name, int sortOrder, boolean active) {}
 

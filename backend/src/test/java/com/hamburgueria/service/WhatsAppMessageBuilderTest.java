@@ -62,6 +62,23 @@ class WhatsAppMessageBuilderTest {
     }
 
     @Test
+    void summaryIncludesDiscountAndFinalTotalWhenApplied() {
+        Order order = pickupBase();
+        order.setSubtotal(new BigDecimal("30.00"));
+        order.setDiscountName("Promo");
+        order.setDiscountAmount(new BigDecimal("5.00"));
+        order.setDeliveryFee(new BigDecimal("8.00"));
+        order.setTotal(new BigDecimal("33.00"));
+        order.addItem(product("Classic Burger", "30.00", 1));
+
+        String message = WhatsAppMessageBuilder.buildMessage(order, "BURG TEST", ZONE);
+        assertThat(message).contains("Subtotal: R$ 30,00");
+        assertThat(message).contains("Desconto: R$ 5,00");
+        assertThat(message).contains("Frete: R$ 8,00");
+        assertThat(message).contains("TOTAL: R$ 33,00");
+    }
+
+    @Test
     void simplePickupMatchesExpectedPlainTextLayout() {
         Order order = pickupBase();
         order.setCustomerName("teste mensagem");

@@ -10,6 +10,8 @@ public class PublicOrderResponse {
     private LocalDate orderDate;
     private OrderStatus status;
     private BigDecimal subtotal;
+    private String discountName;
+    private BigDecimal discountAmount;
     private BigDecimal deliveryFee;
     private BigDecimal total;
     private String whatsappUrl;
@@ -21,6 +23,8 @@ public class PublicOrderResponse {
         r.orderDate = order.getOrderDate();
         r.status = order.getStatus();
         r.subtotal = order.getSubtotal();
+        r.discountName = order.getDiscountName();
+        r.discountAmount = order.getDiscountAmount();
         r.deliveryFee = order.getDeliveryFee();
         r.total = order.getTotal();
         r.whatsappUrl = order.getWhatsappUrl();
@@ -42,6 +46,14 @@ public class PublicOrderResponse {
 
     public BigDecimal getSubtotal() {
         return subtotal;
+    }
+
+    public String getDiscountName() {
+        return discountName;
+    }
+
+    public BigDecimal getDiscountAmount() {
+        return discountAmount;
     }
 
     public BigDecimal getDeliveryFee() {

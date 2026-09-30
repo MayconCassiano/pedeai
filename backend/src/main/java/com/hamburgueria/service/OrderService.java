@@ -19,6 +19,8 @@ import com.hamburgueria.repository.ProductRepository;
 import com.hamburgueria.repository.StoreSettingsRepository;
 import com.hamburgueria.web.ApiException;
 import com.hamburgueria.web.dto.PublicCreateOrderRequest;
+import com.hamburgueria.web.dto.PublicOrderPreviewRequest;
+import com.hamburgueria.web.dto.PublicOrderPreviewResponse;
 import com.hamburgueria.web.dto.PublicOrderResponse;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -64,6 +66,7 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final ExtraRepository extraRepository;
     private final CatalogAdminService catalogAdminService;
+    private final DiscountService discountService;
     private final OrderDailySequenceRepository orderDailySequenceRepository;
     private final Clock clock;
     private final ZoneId zoneId;
@@ -76,6 +79,7 @@ public class OrderService {
             ProductRepository productRepository,
             ExtraRepository extraRepository,
             CatalogAdminService catalogAdminService,
+            DiscountService discountService,
             OrderDailySequenceRepository orderDailySequenceRepository,
             Clock clock,
             ZoneId zoneId) {
@@ -86,6 +90,7 @@ public class OrderService {
         this.productRepository = productRepository;
         this.extraRepository = extraRepository;
         this.catalogAdminService = catalogAdminService;
+        this.discountService = discountService;
         this.orderDailySequenceRepository = orderDailySequenceRepository;
         this.clock = clock;
         this.zoneId = zoneId;
@@ -212,9 +217,14 @@ public class OrderService {
         if (request.getFulfillmentType() == FulfillmentType.DELIVERY) {
             fee = settings.getDeliveryFee().setScale(2, RoundingMode.HALF_UP);
         }
-        BigDecimal total = subtotal.add(fee).setScale(2, RoundingMode.HALF_UP);
-
         LocalDate today = LocalDate.now(clock.withZone(zoneId));
+        DiscountCalculator.AppliedDiscount applied =
+                discountService.quote(request.getItems(), products, extras, today);
+        BigDecimal discount = applied.amount().setScale(2, RoundingMode.HALF_UP);
+        if (discount.compareTo(BigDecimal.ZERO) < 0 || discount.compareTo(subtotal) > 0) {
+            throw new ApiException(500, "Desconto inválido");
+        }
+        BigDecimal total = subtotal.subtract(discount).add(fee).setScale(2, RoundingMode.HALF_UP);
         nativeLockRepository.ensureDailySequenceRow(today);
         OrderDailySequence sequence = orderDailySequenceRepository.lockByDate(today)
                 .orElseThrow(() -> new ApiException(500, "Sequência diária indisponível"));
@@ -233,6 +243,8 @@ public class OrderService {
         order.setCustomerPhone(request.getCustomerPhone());
         order.setPaymentMethod(request.getPaymentMethod());
         order.setSubtotal(subtotal);
+        order.setDiscountName(applied.applied() ? applied.name() : null);
+        order.setDiscountAmount(discount);
         order.setDeliveryFee(fee);
         order.setTotal(total);
         if (request.getFulfillmentType() == FulfillmentType.DELIVERY && request.getAddress() != null) {
@@ -280,6 +292,95 @@ public class OrderService {
         orderRepository.save(order);
 
         return PublicOrderResponse.from(order);
+    }
+
+    @Transactional(readOnly = true)
+    public PublicOrderPreviewResponse preview(PublicOrderPreviewRequest request) {
+        if (request.getItems() == null || request.getItems().isEmpty()) {
+            throw new ApiException(400, "Pedido sem itens");
+        }
+        Map<Long, Integer> qtyByProduct = new TreeMap<>();
+        Set<Long> extraIds = new TreeSet<>();
+        for (PublicCreateOrderRequest.Item item : request.getItems()) {
+            if (item.getProductId() == null || item.getQuantity() < 1) {
+                throw new ApiException(400, "Item inválido");
+            }
+            qtyByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+            if (item.getExtras() == null) {
+                continue;
+            }
+            for (PublicCreateOrderRequest.ExtraQty extra : item.getExtras()) {
+                if (extra.getExtraId() == null || extra.getQuantity() < 1 || extra.getQuantity() > MAX_EXTRA_QTY) {
+                    throw new ApiException(400, "Adicional inválido");
+                }
+                extraIds.add(extra.getExtraId());
+            }
+        }
+
+        StoreSettings settings = storeSettingsRepository.findAll().stream()
+                .findFirst()
+                .orElseThrow(() -> new ApiException(500, "Loja não configurada"));
+
+        Map<Long, Product> products = new HashMap<>();
+        for (Long productId : qtyByProduct.keySet()) {
+            Product product = productRepository.findById(productId)
+                    .orElseThrow(() -> new ApiException(400, "Produto não encontrado"));
+            products.put(productId, product);
+        }
+
+        Map<Long, Extra> extras = new HashMap<>();
+        for (Long extraId : extraIds) {
+            Extra extra = extraRepository.findById(extraId)
+                    .orElseThrow(() -> new ApiException(400, "Adicional inválido"));
+            extras.put(extraId, extra);
+        }
+
+        for (PublicCreateOrderRequest.Item item : request.getItems()) {
+            if (item.getExtras() == null) {
+                continue;
+            }
+            Product product = products.get(item.getProductId());
+            for (PublicCreateOrderRequest.ExtraQty extraQty : item.getExtras()) {
+                Extra extra = extras.get(extraQty.getExtraId());
+                if (!catalogAdminService.isExtraAllowed(product, extra)) {
+                    throw new ApiException(400, "Adicional inválido");
+                }
+            }
+        }
+
+        BigDecimal subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (PublicCreateOrderRequest.Item item : request.getItems()) {
+            Product product = products.get(item.getProductId());
+            subtotal = subtotal.add(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+            if (item.getExtras() == null) {
+                continue;
+            }
+            for (PublicCreateOrderRequest.ExtraQty extraQty : item.getExtras()) {
+                Extra extra = extras.get(extraQty.getExtraId());
+                subtotal = subtotal.add(extra.getPrice().multiply(BigDecimal.valueOf(extraQty.getQuantity())));
+            }
+        }
+        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal fee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        if (request.getFulfillmentType() == FulfillmentType.DELIVERY && settings.isDeliveryEnabled()) {
+            fee = settings.getDeliveryFee().setScale(2, RoundingMode.HALF_UP);
+        }
+        LocalDate today = LocalDate.now(clock.withZone(zoneId));
+        DiscountCalculator.AppliedDiscount applied =
+                discountService.quote(request.getItems(), products, extras, today);
+        BigDecimal discount = applied.amount().setScale(2, RoundingMode.HALF_UP);
+        if (discount.compareTo(BigDecimal.ZERO) < 0 || discount.compareTo(subtotal) > 0) {
+            discount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            applied = DiscountCalculator.AppliedDiscount.none();
+        }
+        BigDecimal total = subtotal.subtract(discount).add(fee).setScale(2, RoundingMode.HALF_UP);
+        return new PublicOrderPreviewResponse(
+                subtotal,
+                applied.applied() ? applied.name() : null,
+                discount,
+                fee,
+                total);
     }
 
     @Transactional

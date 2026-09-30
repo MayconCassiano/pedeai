@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { publicApi } from "../api";
 import { loadCart, saveCart } from "../cart";
 import CategoryCarousel from "../components/CategoryCarousel";
@@ -7,7 +8,20 @@ import { canAddProductToCart } from "../catalogAvailability";
 import { showProductExtras } from "../extraCategory";
 import { categoryAfterVoltar, showMenuBack } from "../menuView";
 import { instagramHref, storeAddress } from "../storeContact";
-import type { CartItem, Catalog, Extra, Product, Store } from "../types";
+import { formatBRL } from "../money";
+import { applyServerTotals, buildOrderPreview, discountQuoteLines } from "../orderPreview";
+import {
+  categoryDiscount,
+  discountBadge,
+  discountOfferText,
+  discountProgressText,
+  eligibleAmount,
+  meetsMinPurchase,
+  orderDiscounts,
+  catalogPromoPrice,
+} from "../publicDiscounts";
+import type { CartItem, Extra, Product, PublicDiscount, Store } from "../types";
+import { useServerOrderTotals } from "../useServerOrderTotals";
 
 function money(v: number) {
   return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -20,7 +34,7 @@ export default function HomePage() {
   const [categoryId, setCategoryId] = useState<number | "all">("all");
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [addedFlash, setAddedFlash] = useState("");
-  const [, setTick] = useState(0);
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => loadCart());
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +70,23 @@ export default function HomePage() {
     };
   }, []);
 
+  const serverTotals = useServerOrderTotals(cartItems, "PICKUP");
+  const localCart = buildOrderPreview(cartItems, store, "PICKUP", catalog);
+  const livePreview = serverTotals ? applyServerTotals(localCart, serverTotals) : localCart;
+  const discounts = catalog?.discounts ?? [];
+  const purchasePromos = orderDiscounts(discounts);
+  const quoteLines = useMemo(() => discountQuoteLines(cartItems, catalog), [cartItems, catalog]);
+  const cartSubtotal = localCart.subtotal;
+
+  function discountView(discount: PublicDiscount) {
+    const eligible = eligibleAmount(discount, quoteLines, cartSubtotal);
+    return {
+      eligible,
+      unlocked: meetsMinPurchase(discount, eligible),
+      offer: discountOfferText(discount),
+      progress: discountProgressText(discount, eligible),
+    };
+  }
   const categories = catalog?.categories ?? [];
   const visibleSections = useMemo(() => {
     const withProducts = categories.filter((c) => c.products.length > 0);
@@ -86,7 +117,7 @@ export default function HomePage() {
     };
     items.push(item);
     saveCart(items);
-    setTick((n) => n + 1);
+    setCartItems(items);
     setActiveProduct(null);
     setAddedFlash(product.name);
     window.setTimeout(() => setAddedFlash(""), 1800);
@@ -108,7 +139,7 @@ export default function HomePage() {
             <span className="block text-gold">sua fome.</span>
           </h1>
           {store && (
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-cream/80 sm:mt-4 sm:text-sm">
+            <div className="brand-hero-hours mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-cream/80 sm:mt-4 sm:text-sm">
               {store.hoursText && <span>{store.hoursText}</span>}
               {store.address && <span className="muted hidden sm:inline">{store.address}</span>}
               <span>
@@ -130,33 +161,53 @@ export default function HomePage() {
               >
                 Todos
               </button>
-              {categories.map((cat) => (
-                <button
-                  type="button"
-                  key={cat.id}
-                  className={`category-chip ${categoryId === cat.id ? "category-chip-active" : ""}`}
-                  onClick={() => {
-                    setCategoryId(cat.id);
-                    window.requestAnimationFrame(() => {
-                      document.getElementById(`categoria-${cat.id}`)?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
+              {categories.map((cat) => {
+                const promo = categoryDiscount(discounts, cat.id);
+                return (
+                  <button
+                    type="button"
+                    key={cat.id}
+                    className={`category-chip ${categoryId === cat.id ? "category-chip-active" : ""}`}
+                    onClick={() => {
+                      setCategoryId(cat.id);
+                      window.requestAnimationFrame(() => {
+                        document.getElementById(`categoria-${cat.id}`)?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
                       });
-                    });
-                  }}
-                >
-                  {cat.name}
-                </button>
-              ))}
+                    }}
+                  >
+                    {cat.name}
+                    {promo && <span className="ml-2 promo-badge">{discountBadge(promo)}</span>}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
       </section>
 
-      <main className="mx-auto max-w-6xl overflow-x-hidden px-4 py-5 sm:py-8">
+      {purchasePromos.length > 0 && (
+        <div className="promo-banner">
+          {purchasePromos.map((promo) => {
+            const view = discountView(promo);
+            return (
+              <p key={promo.name} className={`promo-banner-card${view.unlocked ? " is-unlocked" : ""}`}>
+                {view.offer}
+                {view.progress && <span className="mt-0.5 block text-[11px] text-gold/90">{view.progress}</span>}
+              </p>
+            );
+          })}
+        </div>
+      )}
+
+      <main className={`mx-auto max-w-6xl overflow-x-hidden px-4 py-5 sm:py-8${cartItems.length ? " pb-28" : ""}`}>
         {error && <p className="mb-4 text-flame">{error}</p>}
 
-        {!catalog && !error && <p className="muted py-8 text-center">Carregando cardápio…</p>}
+        {!catalog && !error && (
+          <p className="loading-pulse muted py-8 text-center">Carregando cardápio…</p>
+        )}
 
         {showMenuBack(categoryId) && (
           <div className="mb-4">
@@ -182,8 +233,13 @@ export default function HomePage() {
         )}
 
         {addedFlash && (
-          <div className="mb-4 rounded-xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm font-medium text-cream">
-            {addedFlash} adicionado ao carrinho.
+          <div className="added-toast" role="status">
+            <p className="min-w-0 text-sm font-medium text-cream">
+              {addedFlash} adicionado ao pedido.
+            </p>
+            <Link to="/checkout" className="shrink-0 text-xs font-semibold uppercase tracking-[0.12em] text-gold">
+              Ver pedido
+            </Link>
           </div>
         )}
 
@@ -192,17 +248,23 @@ export default function HomePage() {
         )}
 
         <div className="space-y-8 sm:space-y-10">
-          {visibleSections.map((category) => (
-            <CategoryCarousel
-              key={category.id}
-              id={category.id}
-              name={category.name}
-              products={category.products}
-              showMore={categoryId === "all" && category.products.length > 2}
-              onMore={() => setCategoryId(category.id)}
-              onOpenProduct={setActiveProduct}
-            />
-          ))}
+          {visibleSections.map((category) => {
+            const discount = categoryDiscount(discounts, category.id);
+            const view = discount ? discountView(discount) : null;
+            return (
+              <CategoryCarousel
+                key={category.id}
+                id={category.id}
+                name={category.name}
+                products={category.products}
+                showMore={categoryId === "all" && category.products.length > 2}
+                onMore={() => setCategoryId(category.id)}
+                onOpenProduct={setActiveProduct}
+                discount={discount}
+                unlocked={view?.unlocked ?? false}
+              />
+            );
+          })}
         </div>
 
         <StoreFooter store={store} />
@@ -211,9 +273,50 @@ export default function HomePage() {
       {activeProduct && (
         <ProductSheet
           product={activeProduct}
+          discount={categoryDiscount(discounts, activeProduct.categoryId)}
+          view={(() => {
+            const discount = categoryDiscount(discounts, activeProduct.categoryId);
+            return discount ? discountView(discount) : null;
+          })()}
           onClose={() => setActiveProduct(null)}
           onConfirm={addToCart}
         />
+      )}
+
+      {cartItems.length > 0 && (
+        <div className="cart-totals-strip">
+          <div className="mx-auto flex max-w-6xl items-end justify-between gap-3">
+            <dl className="min-w-0 text-sm">
+              <div className="flex gap-3 text-mist">
+                <dt>Subtotal</dt>
+                <dd>{formatBRL(livePreview.subtotal)}</dd>
+              </div>
+              {livePreview.discountAmount > 0 && (
+                <div className="flex gap-3 text-gold">
+                  <dt>{livePreview.discountName ? `Desconto · ${livePreview.discountName}` : "Desconto"}</dt>
+                  <dd>-{formatBRL(livePreview.discountAmount)}</dd>
+                </div>
+              )}
+              {livePreview.discountAmount <= 0 &&
+                discounts
+                  .map((discount) => discountView(discount))
+                  .filter((view) => view.progress && !view.unlocked)
+                  .slice(0, 1)
+                  .map((view) => (
+                    <p key={view.offer} className="mt-1 text-[11px] leading-snug text-mist">
+                      {view.progress}
+                    </p>
+                  ))}
+              <div className="flex gap-3 font-semibold text-cream">
+                <dt>Total</dt>
+                <dd>{formatBRL(livePreview.total)}</dd>
+              </div>
+            </dl>
+            <Link to="/checkout" className="btn-primary min-h-11 shrink-0 !px-4 !py-2 text-sm">
+              Ver pedido
+            </Link>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -253,10 +356,14 @@ function prefersReducedMotion() {
 
 function ProductSheet({
   product,
+  discount,
+  view,
   onClose,
   onConfirm,
 }: {
   product: Product;
+  discount?: ReturnType<typeof categoryDiscount>;
+  view?: { unlocked: boolean; offer: string; progress: string | null } | null;
   onClose: () => void;
   onConfirm: (product: Product, extras: Extra[], notes: string, quantity: number) => void;
 }) {
@@ -266,6 +373,32 @@ function ProductSheet({
   const [closing, setClosing] = useState(false);
   const extras = product.extras;
   const exitTimer = useRef<number>();
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) {
+      return;
+    }
+    const place = () => {
+      const hours = document.querySelector(".brand-hero-hours");
+      const hero = document.querySelector(".brand-hero");
+      const top =
+        hours instanceof HTMLElement
+          ? hours.getBoundingClientRect().top
+          : hero instanceof HTMLElement
+            ? hero.getBoundingClientRect().bottom
+            : 16;
+      sheet.style.setProperty("--sheet-top", `${Math.max(16, top)}px`);
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, { passive: true });
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -303,7 +436,13 @@ function ProductSheet({
   }
 
   return (
-    <div className="product-sheet" role="dialog" aria-modal="true" aria-labelledby="product-sheet-title">
+    <div
+      ref={sheetRef}
+      className="product-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="product-sheet-title"
+    >
       <button
         type="button"
         className={`product-sheet-backdrop ${closing ? "is-closing" : ""}`}
@@ -346,14 +485,39 @@ function ProductSheet({
             {product.name}
           </h2>
           {product.description && <p className="mt-1.5 text-sm leading-relaxed text-mist">{product.description}</p>}
-          <p className="mt-2 text-lg font-bold text-gold sm:text-xl">{money(Number(product.price))}</p>
+          {(() => {
+            const promoPrice = catalogPromoPrice(Number(product.price), discount ?? null, Boolean(view?.unlocked));
+            return (
+              <div className="mt-2">
+                {discount && (
+                  <span className={`promo-badge${view?.unlocked ? " is-unlocked" : " is-locked"}`}>
+                    {discountBadge(discount)}
+                  </span>
+                )}
+                {promoPrice != null ? (
+                  <>
+                    <p className="price-was mt-1">{money(Number(product.price))}</p>
+                    <p className="text-lg font-bold text-gold sm:text-xl">{money(promoPrice)}</p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-lg font-bold text-gold sm:text-xl">{money(Number(product.price))}</p>
+                )}
+                {view && (
+                  <p className={`promo-hint max-w-none${view.unlocked ? " is-unlocked" : ""}`}>
+                    {view.offer}
+                    {view.progress && <span className="mt-0.5 block">{view.progress}</span>}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {showProductExtras(product) && (
             <fieldset className="mt-3 space-y-1.5">
               <legend className="checkout-section-title">Adicionais</legend>
               {extras.map((ex) => (
-                <label key={ex.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-ink px-3 py-2 text-sm text-cream/90">
-                  <span className="flex items-center gap-2">
+                <label key={ex.id} className="extra-option">
+                  <span className="flex min-w-0 items-center gap-2">
                     <input
                       type="checkbox"
                       className="accent-ember"
@@ -366,24 +530,36 @@ function ProductSheet({
                     />
                     {ex.name}
                   </span>
-                  <span className="text-cheese">+{money(Number(ex.price))}</span>
+                  <span className="shrink-0 text-cheese">+{money(Number(ex.price))}</span>
                 </label>
               ))}
             </fieldset>
           )}
 
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+          <div className="mt-3 grid gap-2.5">
             <div>
-              <label className="mb-1 block text-sm text-cream/90">Quantidade</label>
-              <input
-                type="number"
-                min={1}
-                className="field-input !py-2.5"
-                value={quantity}
-                onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-              />
+              <label className="mb-1.5 block text-sm text-cream/90">Quantidade</label>
+              <div className="qty-stepper">
+                <button
+                  type="button"
+                  aria-label="Diminuir quantidade"
+                  onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                >
+                  −
+                </button>
+                <span className="min-w-6 text-center text-sm tabular-nums text-cream" aria-live="polite">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Aumentar quantidade"
+                  onClick={() => setQuantity((current) => current + 1)}
+                >
+                  +
+                </button>
+              </div>
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label className="mb-1 block text-sm text-cream/90">Observação</label>
               <input
                 className="field-input !py-2.5"
@@ -396,10 +572,10 @@ function ProductSheet({
         </div>
 
         <div className="product-sheet-actions">
-          <button type="submit" className="btn-primary flex-1 !py-2.5">
-            Adicionar ao carrinho
+          <button type="submit" className="btn-primary min-h-11 flex-1 !py-2.5">
+            Adicionar ao pedido
           </button>
-          <button type="button" className="btn-secondary flex-1" onClick={() => runAfterExit(onClose)}>
+          <button type="button" className="btn-secondary min-h-11 flex-1" onClick={() => runAfterExit(onClose)}>
             Cancelar
           </button>
         </div>

@@ -12,6 +12,16 @@ export type Store = {
   instagramUrl: string | null;
 };
 
+export type PublicDiscount = {
+  name: string;
+  valueType: "PERCENT" | "FIXED";
+  value: number;
+  scope: "CATEGORY" | "ORDER";
+  categoryIds: number[];
+  categoryNames: string[];
+  minOrderAmount: number | null;
+};
+
 export type Extra = { id: number; name: string; price: number };
 
 export type Product = {
@@ -28,6 +38,7 @@ export type Product = {
 export type Catalog = {
   categories: { id: number; name: string; products: Product[] }[];
   extras: Extra[];
+  discounts?: PublicDiscount[];
 };
 
 export type CartExtra = {
@@ -52,10 +63,20 @@ export type PublicOrder = {
   orderDate: string;
   status: string;
   subtotal: number;
+  discountName?: string | null;
+  discountAmount?: number;
   deliveryFee: number;
   total: number;
   whatsappUrl: string;
   message: string;
+};
+
+export type ServerOrderTotals = {
+  subtotal: number;
+  discountName?: string | null;
+  discountAmount: number;
+  deliveryFee: number;
+  total: number;
 };
 
 export type DailySale = {

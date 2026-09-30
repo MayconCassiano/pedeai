@@ -1,5 +1,5 @@
 import { adminUnauthorizedAction } from "./adminAuth";
-import type { Catalog, PublicOrder, SalesDashboard, Store } from "./types";
+import type { Catalog, PublicOrder, SalesDashboard, ServerOrderTotals, Store } from "./types";
 
 const TOKEN_KEY = "hamburgueria.admin.token";
 
@@ -85,6 +85,11 @@ export async function api<T>(
 export const publicApi = {
   store: () => api<Store>("/api/public/store"),
   catalog: () => api<Catalog>("/api/public/catalog"),
+  previewOrder: (body: unknown) =>
+    api<ServerOrderTotals>("/api/public/order-preview", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   createOrder: (body: unknown, key: string) =>
     api<PublicOrder>("/api/public/orders", {
       method: "POST",
@@ -142,6 +147,18 @@ export const adminApi = {
       body: JSON.stringify(body),
     }),
   deleteExtra: (id: number) => api(`/api/admin/extras/${id}`, { method: "DELETE" }),
+  discounts: () => api<any[]>("/api/admin/discounts"),
+  saveDiscount: (body: unknown, id?: number) =>
+    api(id ? `/api/admin/discounts/${id}` : "/api/admin/discounts", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(body),
+    }),
+  patchDiscountActive: (id: number, active: boolean) =>
+    api(`/api/admin/discounts/${id}/active`, {
+      method: "PATCH",
+      body: JSON.stringify({ active }),
+    }),
+  deleteDiscount: (id: number) => api(`/api/admin/discounts/${id}`, { method: "DELETE" }),
   settings: () => api<any>("/api/admin/settings"),
   saveSettings: (body: unknown) =>
     api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) }),

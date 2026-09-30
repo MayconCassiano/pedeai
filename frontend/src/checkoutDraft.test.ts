@@ -7,11 +7,11 @@ import {
 } from "./checkoutDraft";
 
 describe("checkout steps", () => {
-  it("goes from review back to the cart", () => {
-    expect(previousCheckoutStep("/checkout")).toBe("/carrinho");
+  it("goes from checkout back to the menu", () => {
+    expect(previousCheckoutStep("/checkout")).toBe("/");
   });
 
-  it("goes from the cart back to the menu", () => {
+  it("treats the old cart route as a return to the menu", () => {
     expect(previousCheckoutStep("/carrinho")).toBe("/");
   });
 

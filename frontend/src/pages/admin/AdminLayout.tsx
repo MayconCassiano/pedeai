@@ -45,6 +45,9 @@ function AdminChrome() {
             <NavLink to="/admin/adicionais" className={link}>
               Adicionais
             </NavLink>
+            <NavLink to="/admin/descontos" className={link}>
+              Descontos
+            </NavLink>
             <NavLink to="/admin/configuracoes" className={link}>
               Configurações
             </NavLink>

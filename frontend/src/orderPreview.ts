@@ -1,4 +1,5 @@
-import type { CartItem, Catalog, FulfillmentType, Store } from "./types";
+import { chooseAppliedDiscount, type DiscountQuoteLine } from "./publicDiscounts";
+import type { CartItem, Catalog, FulfillmentType, ServerOrderTotals, Store } from "./types";
 
 export type OrderPreviewExtra = {
   extraId: number;
@@ -21,6 +22,8 @@ export type OrderPreviewLine = {
 export type OrderPreview = {
   lines: OrderPreviewLine[];
   subtotal: number;
+  discountAmount: number;
+  discountName: string | null;
   deliveryFee: number;
   showFreight: boolean;
   total: number;
@@ -84,6 +87,25 @@ function extrasTotal(item: CartItem, catalog?: Catalog | null): number {
   return item.extras.reduce((sum, extra) => sum + extraLineAmount(extra, catalog), 0);
 }
 
+export function discountQuoteLines(items: CartItem[], catalog?: Catalog | null): DiscountQuoteLine[] {
+  return items.map((item) => ({
+    categoryId: productCategoryId(item, catalog),
+    productAmount: productLineAmount(item, catalog),
+  }));
+}
+
+function productCategoryId(item: CartItem, catalog: Catalog | null | undefined): number | null {
+  if (!catalog) {
+    return null;
+  }
+  for (const category of catalog.categories) {
+    if (category.products.some((product) => product.id === item.productId)) {
+      return category.id;
+    }
+  }
+  return null;
+}
+
 function previewExtras(item: CartItem, catalog?: Catalog | null): OrderPreviewExtra[] {
   return item.extras.map((extra) => ({
     extraId: extra.extraId,
@@ -126,13 +148,35 @@ export function buildOrderPreview(
     };
   });
   const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
+  const applied = chooseAppliedDiscount(
+    catalog?.discounts,
+    items.map((item, index) => ({
+      categoryId: productCategoryId(item, catalog),
+      productAmount: lines[index]?.productAmount ?? 0,
+    })),
+    subtotal
+  );
   const showFreight = shouldShowFreight(store, fulfillment);
   const deliveryFee = previewDeliveryFee(store, fulfillment);
   return {
     lines,
     subtotal,
+    discountAmount: applied.amount,
+    discountName: applied.name,
     deliveryFee,
     showFreight,
-    total: subtotal + deliveryFee,
+    total: Math.max(0, subtotal - applied.amount + deliveryFee),
+  };
+}
+
+export function applyServerTotals(preview: OrderPreview, server: ServerOrderTotals): OrderPreview {
+  const discountAmount = Math.max(0, asMoney(server.discountAmount));
+  return {
+    ...preview,
+    subtotal: asMoney(server.subtotal),
+    discountAmount,
+    discountName: server.discountName ?? null,
+    deliveryFee: asMoney(server.deliveryFee),
+    total: asMoney(server.total),
   };
 }

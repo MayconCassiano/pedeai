@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { publicApi } from "../api";
 import CustomerHeader from "../components/CustomerHeader";
+import StepBack from "../components/StepBack";
 import type { PublicOrder } from "../types";
 import { resolveWhatsAppUrl } from "../whatsapp";
 
@@ -76,9 +77,15 @@ export default function OrderPage() {
   return (
     <div className="page-shell">
       <CustomerHeader />
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <h1 className="page-title text-center">Pedido {code}</h1>
-        {error && <p className="mt-4 text-flame">{error}</p>}
+      <main className="mx-auto max-w-3xl px-4 pb-7 pt-4 sm:pb-10">
+        <StepBack to="/" />
+        <h1 className="page-title mt-4 text-center">Pedido {code}</h1>
+        {error && (
+          <p className="feedback-error mt-4" role="alert">
+            {error}
+          </p>
+        )}
+        {!visible && !error && <p className="loading-pulse mt-8 text-center text-sm muted">Carregando pedido…</p>}
         {visible && (
           <div className="card-surface mt-6 space-y-4 p-5 sm:p-6">
             <div className="rounded-2xl border border-ember/30 bg-ember/10 px-4 py-3">
@@ -94,6 +101,12 @@ export default function OrderPage() {
 
             <div className="space-y-1 text-sm">
               <p className="muted">Subtotal: {money(Number(visible.subtotal))}</p>
+              {Number(visible.discountAmount) > 0 && (
+                <p className="muted">
+                  Desconto{visible.discountName ? ` · ${visible.discountName}` : ""}: -
+                  {money(Number(visible.discountAmount))}
+                </p>
+              )}
               <p className="muted">Taxa: {money(Number(visible.deliveryFee))}</p>
               <p className="price-tag !text-2xl">Total: {money(Number(visible.total))}</p>
             </div>
@@ -106,7 +119,7 @@ export default function OrderPage() {
             </div>
 
             <a
-              className="btn-whatsapp w-full !py-3 text-center text-base"
+              className="btn-whatsapp min-h-11 w-full !py-3 text-center text-base"
               href={resolveWhatsAppUrl(visible.whatsappUrl, visible.message)}
               target="_blank"
               rel="noreferrer"
@@ -115,7 +128,7 @@ export default function OrderPage() {
             </a>
           </div>
         )}
-        <Link to="/" className="mt-6 inline-block font-medium text-cheese hover:text-ember">
+        <Link to="/" className="mt-6 inline-flex min-h-11 items-center font-medium text-cheese hover:text-ember">
           Voltar ao cardápio
         </Link>
       </main>
