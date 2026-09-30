@@ -51,6 +51,7 @@ async function parseError(res: Response) {
   return "Não foi possível conectar ao servidor.";
 }
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 export async function api<T>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {}
@@ -65,7 +66,7 @@ export async function api<T>(
     headers.set("Idempotency-Key", options.idempotencyKey);
   }
   const { idempotencyKey: _ignored, ...rest } = options;
-  const res = await fetch(path, { ...rest, headers });
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...rest, headers });
   if (!res.ok) {
     applyAdminUnauthorized(path, res.status);
     throw Object.assign(new Error(await parseError(res)), { status: res.status });
