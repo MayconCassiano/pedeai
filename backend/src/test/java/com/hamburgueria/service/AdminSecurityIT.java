@@ -2,6 +2,7 @@ package com.hamburgueria.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -295,6 +296,20 @@ class AdminSecurityIT {
                         .content(emailBody))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.message").value("Muitas tentativas. Aguarde um momento."));
+    }
+
+    @Test
+    void publicOrderPreflightAllowsIdempotencyKeyFromVercel() throws Exception {
+        mockMvc.perform(options("/api/public/orders")
+                        .header("Origin", "https://burg-test-1-0.vercel.app")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type,idempotency-key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://burg-test-1-0.vercel.app"))
+                .andExpect(header().string("Access-Control-Allow-Methods", org.hamcrest.Matchers.containsString("POST")))
+                .andExpect(header().string(
+                        "Access-Control-Allow-Headers",
+                        org.hamcrest.Matchers.containsStringIgnoringCase("Idempotency-Key")));
     }
 
     @Test
