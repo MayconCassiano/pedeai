@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
-import { adminApi } from "../../api";
+import { adminApi, apiUrl } from "../../api";
 import { extrasForCategory } from "../../extraCategory";
 
 type ProductForm = {
@@ -221,7 +221,7 @@ export default function AdminProducts() {
   }
 
   const previewSrc =
-    pendingPreview || (form.imagePath ? `/api/public/images/${form.imagePath}` : null);
+    pendingPreview || (form.imagePath ? apiUrl(`/api/public/images/${form.imagePath}`) : null);
 
   return (
     <div>
@@ -413,7 +413,7 @@ export default function AdminProducts() {
             <span className="flex min-w-0 items-center gap-3">
               {p.imagePath ? (
                 <img
-                  src={`/api/public/images/${p.imagePath}`}
+                  src={apiUrl(`/api/public/images/${p.imagePath}`)}
                   alt=""
                   className="h-14 w-14 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
                 />

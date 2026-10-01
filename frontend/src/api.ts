@@ -51,22 +51,44 @@ async function parseError(res: Response) {
   return "Não foi possível conectar ao servidor.";
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
-export async function api<T>(
+const API_BASE_URL = String(import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+
+function isAdminApiPath(path: string): boolean {
+  return path.startsWith("/api/admin");
+}
+
+export function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
+export function buildApiHeaders(
   path: string,
-  options: RequestInit & { idempotencyKey?: string } = {}
-): Promise<{ status: number; data: T }> {
+  options: { headers?: HeadersInit; idempotencyKey?: string } = {}
+): Headers {
   const headers = new Headers(options.headers);
-  headers.set("Content-Type", "application/json");
-  const token = getToken();
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  headers.delete("Authorization");
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (isAdminApiPath(path)) {
+    const token = getToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
   }
   if (options.idempotencyKey) {
     headers.set("Idempotency-Key", options.idempotencyKey);
   }
-  const { idempotencyKey: _ignored, ...rest } = options;
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...rest, headers });
+  return headers;
+}
+
+export async function api<T>(
+  path: string,
+  options: RequestInit & { idempotencyKey?: string } = {}
+): Promise<{ status: number; data: T }> {
+  const { idempotencyKey, headers: inputHeaders, ...rest } = options;
+  const headers = buildApiHeaders(path, { headers: inputHeaders, idempotencyKey });
+  const res = await fetch(apiUrl(path), { ...rest, headers });
   if (!res.ok) {
     applyAdminUnauthorized(path, res.status);
     throw Object.assign(new Error(await parseError(res)), { status: res.status });
@@ -134,7 +156,11 @@ export const adminApi = {
     }
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`/api/admin/products/${id}/image`, { method: "POST", headers, body: form });
+    const res = await fetch(`${API_BASE_URL}/api/admin/products/${id}/image`, {
+      method: "POST",
+      headers,
+      body: form,
+    });
     if (!res.ok) {
       applyAdminUnauthorized(`/api/admin/products/${id}/image`, res.status);
       throw Object.assign(new Error(await parseError(res)), { status: res.status });
@@ -201,7 +227,7 @@ async function adminBlob(path: string): Promise<Blob> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const res = await fetch(path, { headers });
+  const res = await fetch(`${API_BASE_URL}${path}`, { headers });
   if (!res.ok) {
     applyAdminUnauthorized(path, res.status);
     throw Object.assign(new Error(await parseError(res)), { status: res.status });
