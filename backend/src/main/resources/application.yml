@@ -20,7 +20,8 @@ spring:
       max-request-size: 8MB
 
 server:
-  port: 8080
+  address: 0.0.0.0
+  port: ${PORT:8080}
   servlet:
     encoding:
       charset: UTF-8
