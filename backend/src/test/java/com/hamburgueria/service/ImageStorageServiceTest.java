@@ -1,0 +1,111 @@
+package com.hamburgueria.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.hamburgueria.web.ApiException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockMultipartFile;
+
+class ImageStorageServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    private RemoteImageStore remote;
+    private ImageStorageService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        remote = mock(RemoteImageStore.class);
+        when(remote.enabled()).thenReturn(false);
+        service = new ImageStorageService(tempDir.toString(), remote);
+    }
+
+    @Test
+    void rejectsEmptyFile() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.jpg", "image/jpeg", new byte[0]);
+        assertThatThrownBy(() -> service.store(file))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Arquivo obrigatório");
+    }
+
+    @Test
+    void rejectsDisallowedType() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.gif", "image/gif", new byte[] {1, 2, 3});
+        assertThatThrownBy(() -> service.store(file))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Tipo de imagem não permitido");
+    }
+
+    @Test
+    void rejectsOversizedFile() {
+        MockMultipartFile file = mock(MockMultipartFile.class);
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn(ImageStorageService.MAX_BYTES + 1);
+        when(file.getContentType()).thenReturn("image/jpeg");
+        assertThatThrownBy(() -> service.store(file))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("A imagem deve ter no máximo 8 MB");
+        verify(remote, never()).upload(any(), any(), any());
+    }
+
+    @Test
+    void storesLocallyWhenRemoteDisabled() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "burger.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        String stored = service.store(file);
+        assertThat(stored).endsWith(".jpg");
+        assertThat(stored).doesNotContain("/");
+        assertThat(Files.exists(tempDir.resolve(stored))).isTrue();
+        assertThat(service.toPublicUrl(stored)).isEqualTo("/api/public/images/" + stored);
+        verify(remote, never()).upload(any(), any(), any());
+    }
+
+    @Test
+    void uploadsToRemoteWhenEnabled() {
+        when(remote.enabled()).thenReturn(true);
+        when(remote.publicUrl("products/any.jpg"))
+                .thenReturn("https://example.supabase.co/storage/v1/object/public/product-images/products/any.jpg");
+        MockMultipartFile file = new MockMultipartFile("file", "burger.png", "image/png", new byte[] {9, 8, 7});
+        String stored = service.store(file);
+        assertThat(stored).startsWith("products/");
+        assertThat(stored).endsWith(".png");
+        verify(remote).upload(eq(stored), eq(new byte[] {9, 8, 7}), eq("image/png"));
+    }
+
+    @Test
+    void remoteFailureDoesNotWriteLocalFile() {
+        when(remote.enabled()).thenReturn(true);
+        doThrow(new ApiException(502, "Falha ao enviar imagem para o armazenamento"))
+                .when(remote)
+                .upload(any(), any(), any());
+        MockMultipartFile file = new MockMultipartFile("file", "burger.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        assertThatThrownBy(() -> service.store(file))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Falha ao enviar imagem para o armazenamento");
+        assertThat(tempDir.toFile().list()).isEmpty();
+    }
+
+    @Test
+    void publicUrlKeepsAbsoluteHttpAndBuildsSupabaseUrl() {
+        when(remote.enabled()).thenReturn(true);
+        when(remote.publicUrl("products/abc.webp"))
+                .thenReturn("https://proj.supabase.co/storage/v1/object/public/product-images/products/abc.webp");
+        assertThat(service.toPublicUrl(null)).isNull();
+        assertThat(service.toPublicUrl("https://cdn.example/foto.jpg")).isEqualTo("https://cdn.example/foto.jpg");
+        assertThat(service.toPublicUrl("products/abc.webp"))
+                .isEqualTo("https://proj.supabase.co/storage/v1/object/public/product-images/products/abc.webp");
+        assertThat(service.toPublicUrl("legacy.jpg")).isEqualTo("/api/public/images/legacy.jpg");
+    }
+}

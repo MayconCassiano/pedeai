@@ -88,7 +88,7 @@ public class PublicController {
                 List<CatalogDtos.PublicExtra> productExtras = catalogAdminService.extrasForProduct(p).stream()
                         .map(e -> new CatalogDtos.PublicExtra(e.getId(), e.getName(), e.getPrice()))
                         .toList();
-                String imageUrl = p.getImagePath() == null ? null : "/api/public/images/" + p.getImagePath();
+                String imageUrl = imageStorageService.toPublicUrl(p.getImagePath());
                 products.add(new CatalogDtos.PublicProduct(
                         p.getId(),
                         category.getId(),

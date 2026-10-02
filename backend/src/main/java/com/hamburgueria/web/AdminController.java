@@ -122,13 +122,10 @@ public class AdminController {
 
     @PostMapping("/products/{id}/image")
     public Map<String, Object> uploadImage(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
-        String filename = imageStorageService.store(file);
-        catalogAdminService.setImage(id, filename);
-        Product p = catalogAdminService.products().stream()
-                .filter(prod -> prod.getId().equals(id))
-                .findFirst()
-                .orElseThrow();
-        return productMap(p);
+        catalogAdminService.getProduct(id);
+        String storedPath = imageStorageService.store(file);
+        catalogAdminService.setImage(id, storedPath);
+        return productMap(catalogAdminService.getProduct(id));
     }
 
     @DeleteMapping("/products/{id}")
@@ -250,6 +247,7 @@ public class AdminController {
         map.put("description", p.getDescription());
         map.put("price", p.getPrice());
         map.put("imagePath", p.getImagePath());
+        map.put("imageUrl", imageStorageService.toPublicUrl(p.getImagePath()));
         map.put("available", p.isAvailable());
         map.put("sortOrder", p.getSortOrder());
         map.put("extraIds", catalogAdminService.extraIdsForProduct(p.getId()));

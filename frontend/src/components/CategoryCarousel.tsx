@@ -1,7 +1,9 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
 import { showProductExtras } from "../extraCategory";
 import type { Product, PublicDiscount } from "../types";
+import { productImageSrc } from "../productImage";
 import { catalogPromoPrice, discountBadge, discountOfferText } from "../publicDiscounts";
+import ProductImage from "./ProductImage";
 
 function money(v: number) {
   return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -271,11 +273,12 @@ export function ProductPostCard({
   const hasExtras = showProductExtras(product);
   const soldOut = !product.available;
   const promoPrice = catalogPromoPrice(Number(product.price), discount ?? null, Boolean(unlocked));
+  const imageSrc = productImageSrc(product.imageUrl);
   return (
     <article className={`product-carousel-card${soldOut ? " is-sold-out" : ""}`}>
       <div className="product-carousel-media">
-        {product.imageUrl ? (
-          <img src={product.imageUrl} alt={product.name} loading="lazy" />
+        {imageSrc ? (
+          <ProductImage src={imageSrc} alt={product.name} loading="lazy" />
         ) : (
           <div className="product-post-placeholder" aria-hidden>
             <span className="text-2xl text-ember/80">●</span>

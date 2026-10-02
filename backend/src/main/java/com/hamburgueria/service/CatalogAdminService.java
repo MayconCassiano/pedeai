@@ -113,8 +113,12 @@ public class CatalogAdminService {
         return p;
     }
 
+    public Product getProduct(Long id) {
+        return productRepository.findById(id).orElseThrow(() -> new ApiException(404, "Produto não encontrado"));
+    }
+
     public void setImage(Long id, String filename) {
-        Product p = productRepository.findById(id).orElseThrow(() -> new ApiException(404, "Produto não encontrado"));
+        Product p = getProduct(id);
         p.setImagePath(filename);
     }
 

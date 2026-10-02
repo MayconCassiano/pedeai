@@ -1,6 +1,8 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
-import { adminApi, apiUrl } from "../../api";
+import { adminApi } from "../../api";
+import ProductImage from "../../components/ProductImage";
 import { extrasForCategory } from "../../extraCategory";
+import { productImageSrc } from "../../productImage";
 
 type ProductForm = {
   id: number;
@@ -11,6 +13,7 @@ type ProductForm = {
   sortOrder: number;
   extraIds: number[];
   imagePath: string | null;
+  imageUrl: string | null;
 };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -24,6 +27,7 @@ const emptyForm = (categoryId = 0): ProductForm => ({
   sortOrder: 0,
   extraIds: [],
   imagePath: null,
+  imageUrl: null,
 });
 
 function formatBrlFromCents(cents: number): string {
@@ -150,6 +154,7 @@ export default function AdminProducts() {
       sortOrder: Number(p.sortOrder ?? 0),
       extraIds: p.extraIds || [],
       imagePath: p.imagePath ?? null,
+      imageUrl: p.imageUrl ?? null,
     });
   }
 
@@ -220,8 +225,7 @@ export default function AdminProducts() {
     }
   }
 
-  const previewSrc =
-    pendingPreview || (form.imagePath ? apiUrl(`/api/public/images/${form.imagePath}`) : null);
+  const previewSrc = pendingPreview || productImageSrc(form.imageUrl || form.imagePath);
 
   return (
     <div>
@@ -320,7 +324,7 @@ export default function AdminProducts() {
           <FieldLabel>Imagem do produto</FieldLabel>
           <div className="flex flex-wrap items-center gap-4">
             {previewSrc ? (
-              <img
+              <ProductImage
                 src={previewSrc}
                 alt="Prévia do produto"
                 className="h-24 w-24 rounded-xl object-cover ring-1 ring-white/15"
@@ -408,12 +412,14 @@ export default function AdminProducts() {
       </form>
 
       <ul className="space-y-3">
-        {products.map((p) => (
+        {products.map((p) => {
+          const listImageSrc = productImageSrc(p.imageUrl || p.imagePath);
+          return (
           <li key={p.id} className="card-surface flex flex-wrap items-center justify-between gap-2 p-3">
             <span className="flex min-w-0 items-center gap-3">
-              {p.imagePath ? (
-                <img
-                  src={apiUrl(`/api/public/images/${p.imagePath}`)}
+              {listImageSrc ? (
+                <ProductImage
+                  src={listImageSrc}
                   alt=""
                   className="h-14 w-14 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
                 />
@@ -436,7 +442,8 @@ export default function AdminProducts() {
               </button>
             </span>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );

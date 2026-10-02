@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { publicApi } from "../api";
+import ProductImage from "../components/ProductImage";
+import { productImageSrc } from "../productImage";
 import { loadCart, saveCart } from "../cart";
 import CategoryCarousel from "../components/CategoryCarousel";
 import CustomerHeader from "../components/CustomerHeader";
@@ -20,7 +22,7 @@ import {
   orderDiscounts,
   catalogPromoPrice,
 } from "../publicDiscounts";
-import type { CartItem, Extra, Product, PublicDiscount, Store } from "../types";
+import type { CartItem, Catalog, Extra, Product, PublicDiscount, Store } from "../types";
 import { useServerOrderTotals } from "../useServerOrderTotals";
 
 function money(v: number) {
@@ -435,6 +437,8 @@ function ProductSheet({
     );
   }
 
+  const sheetImageSrc = productImageSrc(product.imageUrl);
+
   return (
     <div
       ref={sheetRef}
@@ -471,8 +475,8 @@ function ProductSheet({
             ← Voltar
           </button>
           <div className="product-sheet-media">
-            {product.imageUrl ? (
-              <img src={product.imageUrl} alt={product.name} />
+            {sheetImageSrc ? (
+              <ProductImage src={sheetImageSrc} alt={product.name} />
             ) : (
               <div className="product-post-placeholder">
                 <span className="text-xl text-ember/80">●</span>
