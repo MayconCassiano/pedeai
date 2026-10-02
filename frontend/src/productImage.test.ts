@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apiUrl } from "./api";
-import { productImageSrc } from "./productImage";
+import { productImageFallbackSrc, productImageSrc } from "./productImage";
 
 describe("productImageSrc", () => {
   it("keeps absolute and blob URLs", () => {
@@ -19,5 +19,20 @@ describe("productImageSrc", () => {
     expect(productImageSrc("products/abc.jpg")).toBeNull();
     expect(productImageSrc("")).toBeNull();
     expect(productImageSrc(null)).toBeNull();
+  });
+});
+
+describe("productImageFallbackSrc", () => {
+  it("falls back from a Supabase public URL to the backend image proxy", () => {
+    expect(
+      productImageFallbackSrc(
+        "https://abc.supabase.co/storage/v1/object/public/product-images/products/a.jpg"
+      )
+    ).toBe(apiUrl("/api/public/images/a.jpg"));
+  });
+
+  it("does not loop when the src is already the backend proxy", () => {
+    expect(productImageFallbackSrc(apiUrl("/api/public/images/a.jpg"))).toBeNull();
+    expect(productImageFallbackSrc("/api/public/images/a.jpg")).toBeNull();
   });
 });

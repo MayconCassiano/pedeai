@@ -108,4 +108,39 @@ class ImageStorageServiceTest {
                 .isEqualTo("https://proj.supabase.co/storage/v1/object/public/product-images/products/abc.webp");
         assertThat(service.toPublicUrl("legacy.jpg")).isEqualTo("/api/public/images/legacy.jpg");
     }
+
+    @Test
+    void loadPublicPrefersLocalFile() throws Exception {
+        Files.write(tempDir.resolve("keep.png"), new byte[] {10, 11, 12});
+        var image = service.loadPublic("keep.png");
+        assertThat(image.bytes()).containsExactly(10, 11, 12);
+        assertThat(image.contentType()).isEqualTo("image/png");
+        verify(remote, never()).download(any());
+    }
+
+    @Test
+    void loadPublicFallsBackToRemoteProductsPath() {
+        when(remote.enabled()).thenReturn(true);
+        when(remote.download("products/remote.jpg"))
+                .thenReturn(java.util.Optional.of(new RemoteImageStore.RemoteObject(new byte[] {7, 7}, "image/jpeg")));
+        var image = service.loadPublic("remote.jpg");
+        assertThat(image.bytes()).containsExactly(7, 7);
+        verify(remote).download("products/remote.jpg");
+    }
+
+    @Test
+    void loadPublicReturnsNotFoundWhenLocalAndRemoteMiss() {
+        when(remote.enabled()).thenReturn(true);
+        when(remote.download(any())).thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> service.loadPublic("missing.jpg"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Imagem não encontrada");
+    }
+
+    @Test
+    void loadPublicRejectsPathTraversal() {
+        assertThatThrownBy(() -> service.loadPublic("../secret.jpg"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Imagem não encontrada");
+    }
 }

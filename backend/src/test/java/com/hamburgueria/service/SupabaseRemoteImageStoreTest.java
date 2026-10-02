@@ -6,11 +6,13 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.hamburgueria.web.ApiException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -68,6 +70,40 @@ class SupabaseRemoteImageStoreTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessage("Falha ao enviar imagem para o armazenamento")
                 .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain("role-key"));
+        server.verify();
+    }
+
+    @Test
+    void downloadsObjectWithServiceRole() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        SupabaseRemoteImageStore store = new SupabaseRemoteImageStore(
+                "https://abc.supabase.co",
+                "role-key",
+                "product-images",
+                builder);
+        server.expect(requestTo("https://abc.supabase.co/storage/v1/object/product-images/products/foto.jpg"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer role-key"))
+                .andRespond(withSuccess().contentType(MediaType.IMAGE_JPEG).body(new byte[] {9, 8, 7}));
+        var downloaded = store.download("products/foto.jpg");
+        assertThat(downloaded).isPresent();
+        assertThat(downloaded.get().bytes()).containsExactly(9, 8, 7);
+        server.verify();
+    }
+
+    @Test
+    void treatsMissingObjectAsEmpty() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        SupabaseRemoteImageStore store = new SupabaseRemoteImageStore(
+                "https://abc.supabase.co",
+                "role-key",
+                "product-images",
+                builder);
+        server.expect(requestTo("https://abc.supabase.co/storage/v1/object/product-images/products/foto.jpg"))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST).body("{\"code\":\"NoSuchKey\"}"));
+        assertThat(store.download("products/foto.jpg")).isEmpty();
         server.verify();
     }
 }

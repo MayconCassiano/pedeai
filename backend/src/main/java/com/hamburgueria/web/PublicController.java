@@ -15,14 +15,11 @@ import com.hamburgueria.web.dto.PublicCreateOrderRequest;
 import com.hamburgueria.web.dto.PublicOrderPreviewRequest;
 import com.hamburgueria.web.dto.PublicOrderPreviewResponse;
 import com.hamburgueria.web.dto.PublicOrderResponse;
+import com.hamburgueria.service.ImageStorageService.PublicImage;
 import jakarta.validation.Valid;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -123,13 +120,11 @@ public class PublicController {
     }
 
     @GetMapping("/images/{filename}")
-    public ResponseEntity<Resource> image(@PathVariable String filename) {
-        Path path = imageStorageService.resolve(filename);
-        String contentType = filename.endsWith(".png")
-                ? MediaType.IMAGE_PNG_VALUE
-                : filename.endsWith(".webp") ? "image/webp" : MediaType.IMAGE_JPEG_VALUE;
+    public ResponseEntity<byte[]> image(@PathVariable String filename) {
+        PublicImage image = imageStorageService.loadPublic(filename);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_TYPE, contentType)
-                .body(new FileSystemResource(path));
+                .header(HttpHeaders.CONTENT_TYPE, image.contentType())
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+                .body(image.bytes());
     }
 }

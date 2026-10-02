@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { productImageFallbackSrc } from "../productImage";
 
 export default function ProductImage({
   src,
@@ -11,7 +12,14 @@ export default function ProductImage({
   className?: string;
   loading?: "lazy" | "eager";
 }) {
+  const [currentSrc, setCurrentSrc] = useState(src);
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setCurrentSrc(src);
+    setFailed(false);
+  }, [src]);
+
   if (failed) {
     return (
       <div
@@ -23,5 +31,21 @@ export default function ProductImage({
       </div>
     );
   }
-  return <img src={src} alt={alt} className={className} loading={loading} onError={() => setFailed(true)} />;
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      className={className}
+      loading={loading}
+      onError={() => {
+        const fallback = productImageFallbackSrc(currentSrc);
+        if (fallback) {
+          setCurrentSrc(fallback);
+          return;
+        }
+        setFailed(true);
+      }}
+    />
+  );
 }

@@ -118,6 +118,13 @@ class ImageUploadIT {
         assertThat(catalogAdminService.getProduct(product.getId()).getImagePath()).isNull();
     }
 
+    @Test
+    void missingLocalImageReturnsNotFound() throws Exception {
+        mockMvc.perform(get("/api/public/images/does-not-exist.png"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Imagem não encontrada"));
+    }
+
     private String adminToken() {
         return jwtService.generate(userRepository.findByEmail("admin@hamburgueria.local").orElseThrow());
     }

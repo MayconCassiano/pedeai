@@ -59,12 +59,74 @@ public class ImageStorageService {
     }
 
     public Path resolve(String filename) {
-        Path path = uploadDir.resolve(filename).normalize();
-        if (!path.startsWith(uploadDir) || !Files.exists(path)) {
+        Path path = safeLocalPath(filename);
+        if (path == null || !Files.exists(path)) {
             throw new ApiException(404, "Imagem não encontrada");
         }
         return path;
     }
+
+    public PublicImage loadPublic(String filename) {
+        String safe = sanitizeFilename(filename);
+        Path local = safeLocalPath(safe);
+        if (local != null && Files.exists(local)) {
+            try {
+                return new PublicImage(Files.readAllBytes(local), contentTypeFor(safe));
+            } catch (IOException e) {
+                throw new ApiException(404, "Imagem não encontrada");
+            }
+        }
+        if (remoteImageStore.enabled()) {
+            for (String candidate : remoteCandidates(safe)) {
+                var downloaded = remoteImageStore.download(candidate);
+                if (downloaded.isPresent()) {
+                    RemoteImageStore.RemoteObject object = downloaded.get();
+                    String type = object.contentType() == null || object.contentType().isBlank()
+                            ? contentTypeFor(safe)
+                            : object.contentType();
+                    return new PublicImage(object.bytes(), type);
+                }
+            }
+        }
+        throw new ApiException(404, "Imagem não encontrada");
+    }
+
+    private Path safeLocalPath(String filename) {
+        String safe = sanitizeFilename(filename);
+        Path path = uploadDir.resolve(safe).normalize();
+        if (!path.startsWith(uploadDir)) {
+            return null;
+        }
+        return path;
+    }
+
+    static String sanitizeFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
+            throw new ApiException(404, "Imagem não encontrada");
+        }
+        String value = filename.trim();
+        if (value.contains("..") || value.contains("/") || value.contains("\\") || value.contains("\0")) {
+            throw new ApiException(404, "Imagem não encontrada");
+        }
+        return value;
+    }
+
+    private static String[] remoteCandidates(String filename) {
+        return new String[] {REMOTE_PREFIX + filename, filename};
+    }
+
+    static String contentTypeFor(String filename) {
+        String lower = filename.toLowerCase();
+        if (lower.endsWith(".png")) {
+            return "image/png";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
+        return "image/jpeg";
+    }
+
+    public record PublicImage(byte[] bytes, String contentType) {}
 
     private ValidatedImage validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
