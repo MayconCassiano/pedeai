@@ -1,11 +1,15 @@
 package com.hamburgueria.service;
 
 import com.hamburgueria.web.ApiException;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -13,19 +17,45 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ImageStorageService {
 
+    private static final Logger log = LoggerFactory.getLogger(ImageStorageService.class);
     private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/png", "image/webp");
     public static final long MAX_BYTES = 8L * 1024 * 1024;
     static final String REMOTE_PREFIX = "products/";
+    static final String REMOTE_NOT_CONFIGURED =
+            "Armazenamento remoto não configurado. Defina SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_STORAGE_BUCKET.";
 
     private final Path uploadDir;
     private final RemoteImageStore remoteImageStore;
+    private final String datasourceUrl;
+    private final String storageProvider;
 
+    ImageStorageService(String uploadDir, RemoteImageStore remoteImageStore) throws IOException {
+        this(uploadDir, "jdbc:postgresql://localhost:5432/hamburgueria", "auto", remoteImageStore);
+    }
+
+    @Autowired
     public ImageStorageService(
             @Value("${app.upload-dir}") String uploadDir,
+            @Value("${spring.datasource.url:}") String datasourceUrl,
+            @Value("${app.storage.provider:auto}") String storageProvider,
             RemoteImageStore remoteImageStore) throws IOException {
         this.uploadDir = Path.of(uploadDir).toAbsolutePath();
+        this.datasourceUrl = datasourceUrl == null ? "" : datasourceUrl;
+        this.storageProvider = storageProvider == null || storageProvider.isBlank() ? "auto" : storageProvider.trim();
         this.remoteImageStore = remoteImageStore;
         Files.createDirectories(this.uploadDir);
+    }
+
+    @PostConstruct
+    void logProvider() {
+        log.info(
+                "Image storage provider={} remoteEnabled={} urlConfigured={} keyConfigured={} bucket={} localFallbackAllowed={}",
+                selectedProvider(),
+                remoteImageStore.enabled(),
+                remoteImageStore.urlConfigured(),
+                remoteImageStore.keyConfigured(),
+                remoteImageStore.bucketName(),
+                allowsLocalFallback());
     }
 
     public String store(MultipartFile file) {
@@ -33,13 +63,23 @@ public class ImageStorageService {
         if (remoteImageStore.enabled()) {
             String objectPath = REMOTE_PREFIX + validated.filename();
             remoteImageStore.upload(objectPath, validated.bytes(), validated.contentType());
+            log.info("Product image stored provider=supabase objectPath={}", objectPath);
             return objectPath;
+        }
+        if (!allowsLocalFallback()) {
+            log.warn(
+                    "Product image storage rejected provider=unavailable urlConfigured={} keyConfigured={} bucket={}",
+                    remoteImageStore.urlConfigured(),
+                    remoteImageStore.keyConfigured(),
+                    remoteImageStore.bucketName());
+            throw new ApiException(500, REMOTE_NOT_CONFIGURED);
         }
         try {
             Files.write(uploadDir.resolve(validated.filename()), validated.bytes());
         } catch (IOException e) {
             throw new ApiException(500, "Falha ao salvar imagem");
         }
+        log.info("Product image stored provider=local objectPath={}", validated.filename());
         return validated.filename();
     }
 
@@ -71,6 +111,7 @@ public class ImageStorageService {
         Path local = safeLocalPath(safe);
         if (local != null && Files.exists(local)) {
             try {
+                log.info("Product image served provider=local objectPath={}", safe);
                 return new PublicImage(Files.readAllBytes(local), contentTypeFor(safe));
             } catch (IOException e) {
                 throw new ApiException(404, "Imagem não encontrada");
@@ -84,11 +125,39 @@ public class ImageStorageService {
                     String type = object.contentType() == null || object.contentType().isBlank()
                             ? contentTypeFor(safe)
                             : object.contentType();
+                    log.info("Product image served provider=supabase objectPath={}", candidate);
                     return new PublicImage(object.bytes(), type);
                 }
             }
         }
+        log.warn(
+                "Product image missing filename={} remoteEnabled={} urlConfigured={} keyConfigured={}",
+                safe,
+                remoteImageStore.enabled(),
+                remoteImageStore.urlConfigured(),
+                remoteImageStore.keyConfigured());
         throw new ApiException(404, "Imagem não encontrada");
+    }
+
+    boolean allowsLocalFallback() {
+        if ("local".equalsIgnoreCase(storageProvider)) {
+            return true;
+        }
+        if ("supabase".equalsIgnoreCase(storageProvider)) {
+            return false;
+        }
+        return !hostedOnSupabasePostgres(datasourceUrl);
+    }
+
+    String selectedProvider() {
+        if (remoteImageStore.enabled()) {
+            return "supabase";
+        }
+        return allowsLocalFallback() ? "local" : "unavailable";
+    }
+
+    static boolean hostedOnSupabasePostgres(String datasourceUrl) {
+        return datasourceUrl != null && datasourceUrl.toLowerCase().contains("supabase.co");
     }
 
     private Path safeLocalPath(String filename) {

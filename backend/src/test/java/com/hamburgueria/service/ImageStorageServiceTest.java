@@ -143,4 +143,29 @@ class ImageStorageServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessage("Imagem não encontrada");
     }
+
+    @Test
+    void rejectsSilentLocalFallbackWhenDatabaseIsSupabase() throws Exception {
+        ImageStorageService production = new ImageStorageService(
+                tempDir.toString(),
+                "jdbc:postgresql://aws-0-sa-east-1.pooler.supabase.co:6543/postgres",
+                "auto",
+                remote);
+        MockMultipartFile file = new MockMultipartFile("file", "burger.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        assertThatThrownBy(() -> production.store(file))
+                .isInstanceOf(ApiException.class)
+                .hasMessage(ImageStorageService.REMOTE_NOT_CONFIGURED);
+        verify(remote, never()).upload(any(), any(), any());
+        assertThat(tempDir.toFile().list()).isEmpty();
+    }
+
+    @Test
+    void catalogUrlUsesSupabaseForNewPathAndProxyForLegacy() {
+        when(remote.enabled()).thenReturn(true);
+        when(remote.publicUrl("products/abc.webp"))
+                .thenReturn("https://proj.supabase.co/storage/v1/object/public/product-images/products/abc.webp");
+        assertThat(service.toPublicUrl("products/abc.webp"))
+                .isEqualTo("https://proj.supabase.co/storage/v1/object/public/product-images/products/abc.webp");
+        assertThat(service.toPublicUrl("legacy-uuid.png")).isEqualTo("/api/public/images/legacy-uuid.png");
+    }
 }

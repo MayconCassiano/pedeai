@@ -20,6 +20,13 @@ describe("productImageSrc", () => {
     expect(productImageSrc("")).toBeNull();
     expect(productImageSrc(null)).toBeNull();
   });
+
+  it("keeps catalog Supabase URLs and prefixes legacy API paths", () => {
+    const remote =
+      "https://jvdtgeinsozybbfcszso.supabase.co/storage/v1/object/public/product-images/products/a.png";
+    expect(productImageSrc(remote)).toBe(remote);
+    expect(productImageSrc("/api/public/images/a.png")).toBe(apiUrl("/api/public/images/a.png"));
+  });
 });
 
 describe("productImageFallbackSrc", () => {

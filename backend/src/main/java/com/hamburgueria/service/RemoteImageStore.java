@@ -14,5 +14,17 @@ public interface RemoteImageStore {
         return Optional.empty();
     }
 
+    default boolean urlConfigured() {
+        return false;
+    }
+
+    default boolean keyConfigured() {
+        return false;
+    }
+
+    default String bucketName() {
+        return "";
+    }
+
     record RemoteObject(byte[] bytes, String contentType) {}
 }

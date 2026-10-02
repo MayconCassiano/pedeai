@@ -50,9 +50,37 @@ class SupabaseRemoteImageStoreTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer role-key"))
                 .andExpect(header("apikey", "role-key"))
+                .andExpect(header("x-upsert", "true"))
                 .andRespond(withSuccess("{\"Key\":\"product-images/products/foto.jpg\"}", MediaType.APPLICATION_JSON));
         store.upload("products/foto.jpg", new byte[] {1, 2, 3}, "image/jpeg");
         server.verify();
+    }
+
+    @Test
+    void rejectsSuccessfulHttpWithoutObjectConfirmation() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        SupabaseRemoteImageStore store = new SupabaseRemoteImageStore(
+                "https://abc.supabase.co",
+                "role-key",
+                "product-images",
+                builder);
+        server.expect(requestTo("https://abc.supabase.co/storage/v1/object/product-images/products/foto.jpg"))
+                .andRespond(withSuccess(" ", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> store.upload("products/foto.jpg", new byte[] {1}, "image/jpeg"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Falha ao enviar imagem para o armazenamento");
+        server.verify();
+    }
+
+    @Test
+    void confirmsUploadResponseAndRedactsSecrets() {
+        assertThat(SupabaseRemoteImageStore.uploadConfirmed("{\"Key\":\"product-images/products/foto.jpg\"}", "products/foto.jpg"))
+                .isTrue();
+        assertThat(SupabaseRemoteImageStore.uploadConfirmed("{\"Key\":\"other\"}", "products/foto.jpg")).isFalse();
+        assertThat(SupabaseRemoteImageStore.uploadConfirmed("   ", "products/foto.jpg")).isFalse();
+        assertThat(SupabaseRemoteImageStore.safeCause("Bearer super-secret")).isEqualTo("redacted");
+        assertThat(SupabaseRemoteImageStore.safeCause("{\"code\":\"NoSuchKey\"}")).contains("NoSuchKey");
     }
 
     @Test
