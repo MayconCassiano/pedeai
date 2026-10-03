@@ -2,6 +2,7 @@ import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { adminApi } from "../../api";
 import ProductImage from "../../components/ProductImage";
 import { extrasForCategory } from "../../extraCategory";
+import { nextDisplayOrder, normalizeDisplayOrder } from "../../displayOrder";
 import { productImageSrc } from "../../productImage";
 
 type ProductForm = {
@@ -24,7 +25,7 @@ const emptyForm = (categoryId = 0): ProductForm => ({
   name: "",
   description: "",
   priceCents: 0,
-  sortOrder: 0,
+  sortOrder: 1,
   extraIds: [],
   imagePath: null,
   imageUrl: null,
@@ -96,6 +97,14 @@ export default function AdminProducts() {
   }, []);
 
   useEffect(() => {
+    if (editing) {
+      return;
+    }
+    const siblings = products.filter((product) => Number(product.categoryId) === Number(form.categoryId));
+    setForm((current) => ({ ...current, sortOrder: nextDisplayOrder(siblings) }));
+  }, [editing, form.categoryId, products]);
+
+  useEffect(() => {
     return () => {
       if (pendingPreview) {
         URL.revokeObjectURL(pendingPreview);
@@ -124,6 +133,9 @@ export default function AdminProducts() {
     if (form.priceCents <= 0) {
       next.price = "Informe um preço válido.";
     }
+    if (!Number.isFinite(form.sortOrder) || form.sortOrder < 1) {
+      next.sortOrder = "Informe a ordem de exibição a partir de 1.";
+    }
     if (pendingImage) {
       const okType = ["image/jpeg", "image/png", "image/webp"].includes(pendingImage.type);
       if (!okType) {
@@ -151,7 +163,7 @@ export default function AdminProducts() {
       name: p.name ?? "",
       description: p.description ?? "",
       priceCents: numberToCents(Number(p.price)),
-      sortOrder: Number(p.sortOrder ?? 0),
+      sortOrder: normalizeDisplayOrder(p.sortOrder),
       extraIds: p.extraIds || [],
       imagePath: p.imagePath ?? null,
       imageUrl: p.imageUrl ?? null,
@@ -200,7 +212,7 @@ export default function AdminProducts() {
         name: form.name.trim(),
         description: form.description.trim(),
         price: Number((form.priceCents / 100).toFixed(2)),
-        sortOrder: Number(form.sortOrder),
+        sortOrder: normalizeDisplayOrder(form.sortOrder),
         extraIds: form.extraIds,
       };
       const { data } = await adminApi.saveProduct(payload, form.id || undefined);
@@ -296,10 +308,13 @@ export default function AdminProducts() {
           <input
             className="field-input"
             type="number"
+            min={1}
+            step={1}
             placeholder="Informe a ordem no cardápio (ex.: 1)"
             value={form.sortOrder}
             onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })}
           />
+          {fieldErrors.sortOrder && <p className="mt-1 text-sm text-flame">{fieldErrors.sortOrder}</p>}
         </div>
 
         <SectionTitle>Preço</SectionTitle>

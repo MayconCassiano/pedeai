@@ -1,11 +1,22 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { adminApi } from "../../api";
+import { displayNumber, nextDisplayOrder, sortByDisplayOrder } from "../../displayOrder";
+
+type CategoryRow = {
+  id: number;
+  name: string;
+  sortOrder?: number;
+  active?: boolean;
+};
 
 export default function AdminCategories() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<CategoryRow[]>([]);
   const [name, setName] = useState("");
+  const [sortOrder, setSortOrder] = useState(1);
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState("");
+
+  const orderedRows = useMemo(() => sortByDisplayOrder(rows), [rows]);
 
   async function refresh() {
     setRows((await adminApi.categories()).data);
@@ -14,11 +25,30 @@ export default function AdminCategories() {
     refresh().catch((e) => setError(e instanceof Error ? e.message : "Não foi possível carregar as categorias"));
   }, []);
 
+  useEffect(() => {
+    if (editing == null) {
+      setSortOrder(nextDisplayOrder(rows));
+    }
+  }, [rows, editing]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    const order = Number(sortOrder);
+    if (!Number.isFinite(order) || order < 1) {
+      setError("Informe a ordem de exibição a partir de 1.");
+      return;
+    }
     try {
-      await adminApi.saveCategory({ name, sortOrder: 0, active: true }, editing ?? undefined);
+      const current = rows.find((row) => row.id === editing);
+      await adminApi.saveCategory(
+        {
+          name,
+          sortOrder: Math.round(order),
+          active: current?.active ?? true,
+        },
+        editing ?? undefined
+      );
       setName("");
       setEditing(null);
       await refresh();
@@ -45,17 +75,50 @@ export default function AdminCategories() {
     <div>
       <h1 className="section-title mb-4">Categorias</h1>
       {error && <p className="mb-3 text-sm text-flame">{error}</p>}
-      <form onSubmit={onSubmit} className="mb-6 flex flex-wrap gap-2">
-        <input className="field-input max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome" />
-        <button className="btn-primary">Salvar</button>
+      <form onSubmit={onSubmit} className="mb-6 flex flex-wrap items-end gap-2">
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-cream/90">Nome</span>
+          <input
+            className="field-input max-w-xs"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nome"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-cream/90">Ordem de exibição</span>
+          <input
+            className="field-input w-28"
+            type="number"
+            min={1}
+            step={1}
+            value={sortOrder}
+            onChange={(e) => setSortOrder(Number(e.target.value))}
+          />
+        </label>
+        <button className="btn-primary">{editing ? "Salvar ordem" : "Salvar"}</button>
       </form>
       <ul className="space-y-2">
-        {rows.map((c) => (
-          <li key={c.id} className="card-surface flex justify-between p-3">
-            <span>{c.name}</span>
+        {orderedRows.map((c, index) => (
+          <li key={c.id} className="card-surface flex justify-between gap-3 p-3">
+            <span>
+              <span className="mr-2 text-sm font-semibold text-gold">{displayNumber(index)}.</span>
+              {c.name}
+            </span>
             <span className="space-x-3 text-sm">
-              <button className="text-cheese hover:text-ember" onClick={() => { setEditing(c.id); setName(c.name); }}>Editar</button>
-              <button className="text-flame hover:text-cheese" onClick={() => void remove(c.id)}>Excluir</button>
+              <button
+                className="text-cheese hover:text-ember"
+                onClick={() => {
+                  setEditing(c.id);
+                  setName(c.name);
+                  setSortOrder(Math.max(1, Number(c.sortOrder) || 1));
+                }}
+              >
+                Editar
+              </button>
+              <button className="text-flame hover:text-cheese" onClick={() => void remove(c.id)}>
+                Excluir
+              </button>
             </span>
           </li>
         ))}

@@ -1,5 +1,4 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
-import { showProductExtras } from "../extraCategory";
 import type { Product, PublicDiscount } from "../types";
 import { productImageSrc } from "../productImage";
 import { catalogPromoPrice, discountBadge, discountOfferText } from "../publicDiscounts";
@@ -13,7 +12,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-function useDragScroll(onScroll: () => void) {
+export function useDragScroll(onScroll: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   const onScrollRef = useRef(onScroll);
   onScrollRef.current = onScroll;
@@ -270,7 +269,6 @@ export function ProductPostCard({
   unlocked?: boolean;
   onOpen: () => void;
 }) {
-  const hasExtras = showProductExtras(product);
   const soldOut = !product.available;
   const promoPrice = catalogPromoPrice(Number(product.price), discount ?? null, Boolean(unlocked));
   const imageSrc = productImageSrc(product.imageUrl);
@@ -290,16 +288,14 @@ export function ProductPostCard({
           <span className={`promo-badge${unlocked ? " is-unlocked" : " is-locked"}`}>{discountBadge(discount)}</span>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-3 sm:p-3.5">
-        <div>
-          <h3 className="font-display text-[1.25rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.42rem]">
+      <div className="product-carousel-body">
+        <div className="product-carousel-info">
+          <h3 className="product-carousel-name font-display text-[1.25rem] uppercase leading-none tracking-[0.06em] text-gold sm:text-[1.42rem]">
             {product.name}
           </h3>
           {product.description && (
-            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-mist sm:text-sm">{product.description}</p>
+            <p className="product-carousel-desc">{product.description}</p>
           )}
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-2.5 pt-1">
           <div className="min-w-0">
             {promoPrice != null ? (
               <>
@@ -310,26 +306,24 @@ export function ProductPostCard({
               <p className="text-base font-bold leading-none text-gold sm:text-lg">{money(Number(product.price))}</p>
             )}
           </div>
-          <button
-            type="button"
-            className="product-carousel-add tap-feedback"
-            aria-label={soldOut ? "Esgotado" : "Adicionar"}
-            disabled={soldOut}
-            onPointerDown={(event) => {
-              event.stopPropagation();
-            }}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (!soldOut) {
-                onOpen();
-              }
-            }}
-          >
-            <span aria-hidden>+</span>
-            <span className="product-carousel-add-text">Adicionar</span>
-          </button>
         </div>
-        {hasExtras && <p className="text-[11px] text-mist">Inclui opções de adicionais</p>}
+        <button
+          type="button"
+          className="product-carousel-add tap-feedback"
+          aria-label={soldOut ? "Esgotado" : "Adicionar ao carrinho"}
+          disabled={soldOut}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (!soldOut) {
+              onOpen();
+            }
+          }}
+        >
+          + ADICIONAR AO CARRINHO
+        </button>
       </div>
     </article>
   );

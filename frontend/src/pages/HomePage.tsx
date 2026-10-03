@@ -4,7 +4,8 @@ import { publicApi } from "../api";
 import ProductImage from "../components/ProductImage";
 import { productImageSrc } from "../productImage";
 import { loadCart, saveCart } from "../cart";
-import CategoryCarousel from "../components/CategoryCarousel";
+import CategoryCarousel, { useDragScroll } from "../components/CategoryCarousel";
+import { sortByDisplayOrder } from "../displayOrder";
 import CustomerHeader from "../components/CustomerHeader";
 import { canAddProductToCart } from "../catalogAvailability";
 import { showProductExtras } from "../extraCategory";
@@ -89,7 +90,10 @@ export default function HomePage() {
       progress: discountProgressText(discount, eligible),
     };
   }
-  const categories = catalog?.categories ?? [];
+  const categories = useMemo(
+    () => sortByDisplayOrder(catalog?.categories ?? []),
+    [catalog?.categories]
+  );
   const visibleSections = useMemo(() => {
     const withProducts = categories.filter((c) => c.products.length > 0);
     if (categoryId === "all") {
@@ -97,6 +101,15 @@ export default function HomePage() {
     }
     return withProducts.filter((c) => c.id === categoryId);
   }, [categories, categoryId]);
+
+  function goToCategory(id: number | "all") {
+    setCategoryId(id);
+    window.requestAnimationFrame(() => {
+      const target =
+        id === "all" ? document.getElementById("cardapio") : document.getElementById(`categoria-${id}`);
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
   function addToCart(product: Product, extras: Extra[], notes: string, quantity: number) {
     if (!canAddProductToCart(product)) {
@@ -152,43 +165,16 @@ export default function HomePage() {
             </div>
           )}
         </div>
-
-        {catalog && categories.length > 0 && (
-          <div className="sticky top-[8rem] z-30 border-t border-white/10 bg-transparent sm:static sm:border-0 sm:bg-transparent sm:backdrop-blur-none">
-            <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-2.5 sm:flex-wrap sm:overflow-visible sm:px-4 sm:pb-4">
-              <button
-                type="button"
-                className={`category-chip ${categoryId === "all" ? "category-chip-active" : ""}`}
-                onClick={() => setCategoryId("all")}
-              >
-                Todos
-              </button>
-              {categories.map((cat) => {
-                const promo = categoryDiscount(discounts, cat.id);
-                return (
-                  <button
-                    type="button"
-                    key={cat.id}
-                    className={`category-chip ${categoryId === cat.id ? "category-chip-active" : ""}`}
-                    onClick={() => {
-                      setCategoryId(cat.id);
-                      window.requestAnimationFrame(() => {
-                        document.getElementById(`categoria-${cat.id}`)?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
-                      });
-                    }}
-                  >
-                    {cat.name}
-                    {promo && <span className="ml-2 promo-badge">{discountBadge(promo)}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </section>
+
+      {catalog && categories.length > 0 && (
+        <CategoryNav
+          categories={categories}
+          categoryId={categoryId}
+          discounts={discounts}
+          onSelect={goToCategory}
+        />
+      )}
 
       {purchasePromos.length > 0 && (
         <div className="promo-banner">
@@ -204,7 +190,10 @@ export default function HomePage() {
         </div>
       )}
 
-      <main className={`mx-auto max-w-6xl overflow-x-hidden px-4 py-5 sm:py-8${cartItems.length ? " pb-28" : ""}`}>
+      <main
+        id="cardapio"
+        className={`mx-auto max-w-6xl overflow-x-hidden px-4 py-5 sm:py-8${cartItems.length ? " pb-28" : ""}`}
+      >
         {error && <p className="mb-4 text-flame">{error}</p>}
 
         {!catalog && !error && (
@@ -349,6 +338,47 @@ function StoreFooter({ store }: { store: Store | null }) {
       )}
       {address && <p className="mt-3 whitespace-pre-line text-sm text-mist">{address}</p>}
     </footer>
+  );
+}
+
+function CategoryNav({
+  categories,
+  categoryId,
+  discounts,
+  onSelect,
+}: {
+  categories: { id: number; name: string }[];
+  categoryId: number | "all";
+  discounts: PublicDiscount[];
+  onSelect: (id: number | "all") => void;
+}) {
+  const scroller = useDragScroll(() => {});
+  return (
+    <nav className="category-nav" aria-label="Categorias do cardápio">
+      <div ref={scroller} className="category-nav-scroller cursor-grab">
+        <button
+          type="button"
+          className={`category-chip ${categoryId === "all" ? "category-chip-active" : ""}`}
+          onClick={() => onSelect("all")}
+        >
+          Todos
+        </button>
+        {categories.map((cat) => {
+          const promo = categoryDiscount(discounts, cat.id);
+          return (
+            <button
+              type="button"
+              key={cat.id}
+              className={`category-chip ${categoryId === cat.id ? "category-chip-active" : ""}`}
+              onClick={() => onSelect(cat.id)}
+            >
+              {cat.name}
+              {promo && <span className="ml-2 promo-badge">{discountBadge(promo)}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 

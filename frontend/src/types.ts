@@ -36,7 +36,7 @@ export type Product = {
 };
 
 export type Catalog = {
-  categories: { id: number; name: string; products: Product[] }[];
+  categories: { id: number; name: string; sortOrder?: number; products: Product[] }[];
   extras: Extra[];
   discounts?: PublicDiscount[];
 };
