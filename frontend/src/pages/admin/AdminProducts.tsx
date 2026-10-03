@@ -237,7 +237,7 @@ export default function AdminProducts() {
     }
   }
 
-  const previewSrc = pendingPreview || productImageSrc(form.imageUrl || form.imagePath);
+  const previewSrc = pendingPreview || productImageSrc(form.imageUrl || form.imagePath, "card");
 
   return (
     <div>
@@ -428,7 +428,7 @@ export default function AdminProducts() {
 
       <ul className="space-y-3">
         {products.map((p) => {
-          const listImageSrc = productImageSrc(p.imageUrl || p.imagePath);
+          const listImageSrc = productImageSrc(p.imageUrl || p.imagePath, "card");
           return (
           <li key={p.id} className="card-surface flex flex-wrap items-center justify-between gap-2 p-3">
             <span className="flex min-w-0 items-center gap-3">

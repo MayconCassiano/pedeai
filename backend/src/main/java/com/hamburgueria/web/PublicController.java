@@ -1,14 +1,9 @@
 package com.hamburgueria.web;
 
-import com.hamburgueria.domain.Category;
-import com.hamburgueria.domain.Product;
 import com.hamburgueria.domain.StoreSettings;
-import com.hamburgueria.repository.CategoryRepository;
-import com.hamburgueria.repository.ProductRepository;
-import com.hamburgueria.service.CatalogAdminService;
-import com.hamburgueria.service.DiscountService;
 import com.hamburgueria.service.ImageStorageService;
 import com.hamburgueria.service.OrderService;
+import com.hamburgueria.service.PublicCatalogService;
 import com.hamburgueria.service.StoreSettingsService;
 import com.hamburgueria.web.dto.CatalogDtos;
 import com.hamburgueria.web.dto.PublicCreateOrderRequest;
@@ -17,8 +12,7 @@ import com.hamburgueria.web.dto.PublicOrderPreviewResponse;
 import com.hamburgueria.web.dto.PublicOrderResponse;
 import com.hamburgueria.service.ImageStorageService.PublicImage;
 import jakarta.validation.Valid;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,34 +28,26 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicController {
 
     private final StoreSettingsService storeSettingsService;
-    private final CategoryRepository categoryRepository;
-    private final ProductRepository productRepository;
-    private final CatalogAdminService catalogAdminService;
-    private final DiscountService discountService;
+    private final PublicCatalogService publicCatalogService;
     private final OrderService orderService;
     private final ImageStorageService imageStorageService;
 
     public PublicController(
             StoreSettingsService storeSettingsService,
-            CategoryRepository categoryRepository,
-            ProductRepository productRepository,
-            CatalogAdminService catalogAdminService,
-            DiscountService discountService,
+            PublicCatalogService publicCatalogService,
             OrderService orderService,
             ImageStorageService imageStorageService) {
         this.storeSettingsService = storeSettingsService;
-        this.categoryRepository = categoryRepository;
-        this.productRepository = productRepository;
-        this.catalogAdminService = catalogAdminService;
-        this.discountService = discountService;
+        this.publicCatalogService = publicCatalogService;
         this.orderService = orderService;
         this.imageStorageService = imageStorageService;
     }
 
     @GetMapping("/store")
-    public CatalogDtos.PublicStore store() {
+    public ResponseEntity<CatalogDtos.PublicStore> store() {
+        long started = System.nanoTime();
         StoreSettings s = storeSettingsService.get();
-        return new CatalogDtos.PublicStore(
+        CatalogDtos.PublicStore body = new CatalogDtos.PublicStore(
                 s.getName(),
                 s.getAddress(),
                 s.isDeliveryEnabled(),
@@ -70,35 +56,22 @@ public class PublicController {
                 s.getMinOrderAmount(),
                 s.getHoursText(),
                 s.getInstagramUrl());
+        return ResponseEntity.ok()
+                .header("Server-Timing", appTiming(started))
+                .body(body);
     }
 
     @GetMapping("/catalog")
-    public CatalogDtos.PublicCatalog catalog() {
-        List<CatalogDtos.PublicExtra> extraDtos = catalogAdminService.extras().stream()
-                .filter(e -> e.isActive() && e.isAvailable())
-                .map(e -> new CatalogDtos.PublicExtra(e.getId(), e.getName(), e.getPrice()))
-                .toList();
-        List<CatalogDtos.PublicCategory> categories = new ArrayList<>();
-        for (Category category : categoryRepository.findByActiveTrueOrderBySortOrderAscIdAsc()) {
-            List<CatalogDtos.PublicProduct> products = new ArrayList<>();
-            for (Product p : productRepository.findByCategoryIdOrderBySortOrderAscIdAsc(category.getId())) {
-                List<CatalogDtos.PublicExtra> productExtras = catalogAdminService.extrasForProduct(p).stream()
-                        .map(e -> new CatalogDtos.PublicExtra(e.getId(), e.getName(), e.getPrice()))
-                        .toList();
-                String imageUrl = imageStorageService.toPublicUrl(p.getImagePath());
-                products.add(new CatalogDtos.PublicProduct(
-                        p.getId(),
-                        category.getId(),
-                        p.getName(),
-                        p.getDescription(),
-                        p.getPrice(),
-                        imageUrl,
-                        p.isAvailable(),
-                        productExtras));
-            }
-            categories.add(new CatalogDtos.PublicCategory(category.getId(), category.getName(), products));
-        }
-        return new CatalogDtos.PublicCatalog(categories, extraDtos, discountService.currentPublic());
+    public ResponseEntity<CatalogDtos.PublicCatalog> catalog() {
+        long started = System.nanoTime();
+        CatalogDtos.PublicCatalog body = publicCatalogService.catalog();
+        return ResponseEntity.ok()
+                .header("Server-Timing", appTiming(started))
+                .body(body);
+    }
+
+    private static String appTiming(long startedNanos) {
+        return "app;dur=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
     }
 
     @PostMapping("/order-preview")

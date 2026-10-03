@@ -148,15 +148,10 @@ public class CatalogAdminService {
         if (product == null || product.getCategory() == null) {
             return List.of();
         }
-        Long categoryId = product.getCategory().getId();
         List<ProductExtra> links = productExtraRepository.findByProductId(product.getId());
-        List<Extra> candidates = links.isEmpty()
-                ? extraRepository.findAll()
-                : links.stream().map(ProductExtra::getExtra).toList();
-        return candidates.stream()
-                .filter(extra -> extra.isActive() && extra.isAvailable())
-                .filter(extra -> extra.getCategory() != null && categoryId.equals(extra.getCategory().getId()))
-                .toList();
+        List<Extra> linked = links.stream().map(ProductExtra::getExtra).toList();
+        List<Extra> all = linked.isEmpty() ? extraRepository.findAll() : List.of();
+        return CatalogExtrasResolver.extrasForProduct(product, all, linked);
     }
 
     public boolean isExtraAllowed(Product product, Extra extra) {

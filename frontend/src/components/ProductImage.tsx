@@ -6,11 +6,13 @@ export default function ProductImage({
   alt,
   className,
   loading,
+  fetchPriority,
 }: {
   src: string;
   alt: string;
   className?: string;
   loading?: "lazy" | "eager";
+  fetchPriority?: "high" | "low" | "auto";
 }) {
   const [currentSrc, setCurrentSrc] = useState(src);
   const [failed, setFailed] = useState(false);
@@ -38,6 +40,8 @@ export default function ProductImage({
       alt={alt}
       className={className}
       loading={loading}
+      decoding="async"
+      fetchPriority={fetchPriority}
       onError={() => {
         const fallback = productImageFallbackSrc(currentSrc);
         if (fallback) {

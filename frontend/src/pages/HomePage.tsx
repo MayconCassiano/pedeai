@@ -239,7 +239,7 @@ export default function HomePage() {
         )}
 
         <div className="space-y-8 sm:space-y-10">
-          {visibleSections.map((category) => {
+          {visibleSections.map((category, sectionIndex) => {
             const discount = categoryDiscount(discounts, category.id);
             const view = discount ? discountView(discount) : null;
             return (
@@ -253,6 +253,7 @@ export default function HomePage() {
                 onOpenProduct={setActiveProduct}
                 discount={discount}
                 unlocked={view?.unlocked ?? false}
+                eagerCount={sectionIndex === 0 ? 2 : 0}
               />
             );
           })}
@@ -467,7 +468,7 @@ function ProductSheet({
     );
   }
 
-  const sheetImageSrc = productImageSrc(product.imageUrl);
+  const sheetImageSrc = productImageSrc(product.imageUrl, "sheet");
 
   return (
     <div
@@ -506,7 +507,7 @@ function ProductSheet({
           </button>
           <div className="product-sheet-media">
             {sheetImageSrc ? (
-              <ProductImage src={sheetImageSrc} alt={product.name} />
+              <ProductImage src={sheetImageSrc} alt={product.name} loading="eager" fetchPriority="high" />
             ) : (
               <div className="product-post-placeholder">
                 <span className="text-xl text-ember/80">●</span>

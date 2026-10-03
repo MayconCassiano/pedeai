@@ -1,6 +1,81 @@
 import { apiUrl } from "./api";
 
-export function productImageSrc(source: string | null | undefined): string | null {
+export type ProductImageVariant = "card" | "sheet" | "original";
+
+const SUPABASE_OBJECT = /^(https?:\/\/[^/]+)\/storage\/v1\/object\/public\/([^/?#]+)\/([^?#]+)/i;
+const SUPABASE_RENDER = /^(https?:\/\/[^/]+)\/storage\/v1\/render\/image\/public\/([^/?#]+)\/([^?#]+)/i;
+
+type SupabasePublicImage = {
+  origin: string;
+  bucket: string;
+  objectPath: string;
+};
+
+const CARD_TRANSFORM = {
+  width: 560,
+  height: 420,
+  resize: "cover",
+  quality: 85,
+  format: "webp",
+} as const;
+
+const SHEET_TRANSFORM = {
+  width: 900,
+  quality: 88,
+  format: "webp",
+} as const;
+
+export function parseSupabasePublicImage(source: string | null | undefined): SupabasePublicImage | null {
+  if (!source) {
+    return null;
+  }
+  const value = source.trim();
+  const render = value.match(SUPABASE_RENDER);
+  if (render) {
+    return { origin: render[1], bucket: render[2], objectPath: decodeURIComponent(render[3]) };
+  }
+  const object = value.match(SUPABASE_OBJECT);
+  if (object) {
+    return { origin: object[1], bucket: object[2], objectPath: decodeURIComponent(object[3]) };
+  }
+  return null;
+}
+
+export function transformSupabaseImage(
+  source: string | null | undefined,
+  variant: Exclude<ProductImageVariant, "original">
+): string | null {
+  const parsed = parseSupabasePublicImage(source);
+  if (!parsed) {
+    return null;
+  }
+  const spec = variant === "card" ? CARD_TRANSFORM : SHEET_TRANSFORM;
+  const params = new URLSearchParams();
+  params.set("width", String(spec.width));
+  if ("height" in spec && spec.height) {
+    params.set("height", String(spec.height));
+    params.set("resize", spec.resize);
+  }
+  params.set("quality", String(spec.quality));
+  params.set("format", spec.format);
+  return `${parsed.origin}/storage/v1/render/image/public/${parsed.bucket}/${parsed.objectPath}?${params.toString()}`;
+}
+
+export function productImageSrc(
+  source: string | null | undefined,
+  variant: ProductImageVariant = "original"
+): string | null {
+  const resolved = resolveProductImageSrc(source);
+  if (!resolved) {
+    return null;
+  }
+  if (variant === "original") {
+    return resolved;
+  }
+  return transformSupabaseImage(resolved, variant) ?? resolved;
+}
+
+function resolveProductImageSrc(source: string | null | undefined): string | null {
   if (!source) {
     return null;
   }
@@ -24,16 +99,16 @@ export function productImageFallbackSrc(src: string | null | undefined): string 
   if (!src) {
     return null;
   }
-  const value = src.trim();
-  const publicObject = value.match(/\/storage\/v1\/object\/public\/[^/]+\/(.+)$/i);
-  if (!publicObject?.[1]) {
+  const parsed = parseSupabasePublicImage(src);
+  if (!parsed) {
     return null;
   }
-  const objectPath = publicObject[1].split("?")[0];
-  const filename = objectPath.includes("/") ? objectPath.slice(objectPath.lastIndexOf("/") + 1) : objectPath;
+  const filename = parsed.objectPath.includes("/")
+    ? parsed.objectPath.slice(parsed.objectPath.lastIndexOf("/") + 1)
+    : parsed.objectPath;
   if (!filename || filename.includes("..")) {
     return null;
   }
   const fallback = apiUrl(`/api/public/images/${filename}`);
-  return fallback === value ? null : fallback;
+  return fallback === src.trim() ? null : fallback;
 }

@@ -262,21 +262,28 @@ export function ProductPostCard({
   product,
   discount,
   unlocked,
+  priority = false,
   onOpen,
 }: {
   product: Product;
   discount?: PublicDiscount | null;
   unlocked?: boolean;
+  priority?: boolean;
   onOpen: () => void;
 }) {
   const soldOut = !product.available;
   const promoPrice = catalogPromoPrice(Number(product.price), discount ?? null, Boolean(unlocked));
-  const imageSrc = productImageSrc(product.imageUrl);
+  const imageSrc = productImageSrc(product.imageUrl, "card");
   return (
     <article className={`product-carousel-card${soldOut ? " is-sold-out" : ""}`}>
       <div className="product-carousel-media">
         {imageSrc ? (
-          <ProductImage src={imageSrc} alt={product.name} loading="lazy" />
+          <ProductImage
+            src={imageSrc}
+            alt={product.name}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "low"}
+          />
         ) : (
           <div className="product-post-placeholder" aria-hidden>
             <span className="text-2xl text-ember/80">●</span>
@@ -338,6 +345,7 @@ export default function CategoryCarousel({
   onOpenProduct,
   discount,
   unlocked = false,
+  eagerCount = 0,
 }: {
   id: number;
   name: string;
@@ -347,6 +355,7 @@ export default function CategoryCarousel({
   onOpenProduct: (product: Product) => void;
   discount?: PublicDiscount | null;
   unlocked?: boolean;
+  eagerCount?: number;
 }) {
   const progressSync = useRef(() => {});
   const scroller = useDragScroll(() => progressSync.current());
@@ -389,12 +398,13 @@ export default function CategoryCarousel({
         className="menu-carousel cursor-grab"
         aria-label={`Produtos de ${name}`}
       >
-        {products.map((product) => (
+        {products.map((product, index) => (
           <div key={product.id} className="menu-carousel-item">
             <ProductPostCard
               product={product}
               discount={discount}
               unlocked={unlocked}
+              priority={index < eagerCount}
               onOpen={() => openProduct(product)}
             />
           </div>

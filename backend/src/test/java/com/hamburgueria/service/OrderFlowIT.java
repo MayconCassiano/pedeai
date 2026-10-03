@@ -16,6 +16,7 @@ import com.hamburgueria.repository.OrderIdempotencyRepository;
 import com.hamburgueria.repository.OrderRepository;
 import com.hamburgueria.repository.ProductRepository;
 import com.hamburgueria.repository.UserRepository;
+import jakarta.persistence.EntityManagerFactory;
 import com.hamburgueria.security.JwtService;
 import com.hamburgueria.web.ApiException;
 import com.hamburgueria.web.dto.PublicCreateOrderRequest;
@@ -53,6 +54,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -116,6 +118,9 @@ class OrderFlowIT {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    EntityManagerFactory entityManagerFactory;
 
     @AfterEach
     void reset() {
@@ -241,7 +246,7 @@ class OrderFlowIT {
     }
 
     @Test
-    void extrasAreLimitedToTheProductCategory() {
+    void extrasAreLimitedToTheProductCategory() throws Exception {
         var burgers = catalogAdminService.categories().getFirst();
         var drinks = catalogAdminService.createCategory("Bebidas", 80, true);
         Product burger = catalogAdminService.createProduct(
@@ -263,6 +268,19 @@ class OrderFlowIT {
         assertThat(catalogAdminService.isExtraAllowed(burger, carne)).isTrue();
         assertThat(catalogAdminService.isExtraAllowed(soda, gelo)).isTrue();
 
+        mockMvc.perform(get("/api/public/catalog"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Server-Timing", org.hamcrest.Matchers.containsString("app;dur=")))
+                .andExpect(jsonPath(
+                        "$.categories[*].products[?(@.name=='Classic Burger Extra')].extras[*].name")
+                        .value(org.hamcrest.Matchers.hasItem("Carne")))
+                .andExpect(jsonPath(
+                        "$.categories[*].products[?(@.name=='Classic Burger Extra')].extras[*].name")
+                        .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("Gelo"))))
+                .andExpect(jsonPath(
+                        "$.categories[*].products[?(@.name=='Coca-Cola Extra')].extras[*].name")
+                        .value(org.hamcrest.Matchers.hasItem("Gelo")));
+
         PublicCreateOrderRequest invalid = pickup(soda.getId(), 1);
         PublicCreateOrderRequest.ExtraQty carneOnSoda = new PublicCreateOrderRequest.ExtraQty();
         carneOnSoda.setExtraId(carne.getId());
@@ -280,6 +298,30 @@ class OrderFlowIT {
         PublicOrderResponse created = orderService.createFromPublicRequest(UUID.randomUUID().toString(), valid);
         assertThat(created.getOrderCode()).isNotBlank();
         assertThat(created.getTotal()).isEqualByComparingTo("9.00");
+    }
+
+    @Test
+    void publicCatalogUsesABoundedNumberOfQueriesForManyProducts() throws Exception {
+        var burgers = catalogAdminService.categories().getFirst();
+        for (int i = 0; i < 8; i++) {
+            catalogAdminService.createProduct(
+                    burgers.getId(),
+                    "Batch Burger " + i,
+                    "desc",
+                    new BigDecimal("20.00"),
+                    20 + i);
+        }
+        var statistics = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        mockMvc.perform(get("/api/public/catalog"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Server-Timing", org.hamcrest.Matchers.containsString("app;dur=")));
+
+        assertThat(statistics.getPrepareStatementCount())
+                .as("catalog must not query extras per product")
+                .isLessThanOrEqualTo(8);
     }
 
     @Test

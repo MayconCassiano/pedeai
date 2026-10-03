@@ -13,6 +13,9 @@ public interface ExtraRepository extends JpaRepository<Extra, Long> {
 
     List<Extra> findByCategory_Id(Long categoryId);
 
+    @Query("SELECT e FROM Extra e JOIN FETCH e.category")
+    List<Extra> findAllWithCategory();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Extra e WHERE e.id = :id")
     Optional<Extra> lockById(@Param("id") Long id);
