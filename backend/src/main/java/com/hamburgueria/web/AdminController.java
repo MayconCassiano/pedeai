@@ -80,7 +80,12 @@ public class AdminController {
 
     @GetMapping("/products")
     public List<Map<String, Object>> products() {
-        return catalogAdminService.products().stream().map(this::productMap).toList();
+        List<Product> products = catalogAdminService.products();
+        Map<Long, List<Long>> extraIds = catalogAdminService.extraIdsByProductIds(
+                products.stream().map(Product::getId).toList());
+        return products.stream()
+                .map(product -> productMap(product, extraIds.getOrDefault(product.getId(), List.of())))
+                .toList();
     }
 
     @PostMapping("/products")
@@ -248,6 +253,10 @@ public class AdminController {
     }
 
     private Map<String, Object> productMap(Product p) {
+        return productMap(p, catalogAdminService.extraIdsForProduct(p.getId()));
+    }
+
+    private Map<String, Object> productMap(Product p, List<Long> extraIds) {
         Map<String, Object> map = new HashMap<>();
         map.put("id", p.getId());
         map.put("categoryId", p.getCategory().getId());
@@ -258,7 +267,7 @@ public class AdminController {
         map.put("imageUrl", imageStorageService.toPublicUrl(p.getImagePath()));
         map.put("available", p.isAvailable());
         map.put("sortOrder", p.getSortOrder());
-        map.put("extraIds", catalogAdminService.extraIdsForProduct(p.getId()));
+        map.put("extraIds", extraIds);
         return map;
     }
 

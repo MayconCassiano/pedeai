@@ -19,6 +19,7 @@ export default function AdminDashboard() {
   const [to, setTo] = useState(initial.to);
   const [data, setData] = useState<SalesDashboard | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
   function applyPreset(next: PeriodPreset) {
@@ -38,6 +39,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     adminApi
       .dashboard(from, to)
       .then((res) => {
@@ -49,6 +51,11 @@ export default function AdminDashboard() {
       .catch((e) => {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Não foi possível carregar o dashboard");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
         }
       });
     return () => {
@@ -68,6 +75,7 @@ export default function AdminDashboard() {
       </div>
 
       {error && <p className="text-sm text-flame">{error}</p>}
+      {loading && !data && <p className="loading-pulse text-sm muted">Carregando indicadores…</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <article className="card-surface p-4">

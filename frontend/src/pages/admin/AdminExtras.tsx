@@ -45,6 +45,8 @@ export default function AdminExtras() {
   const [rows, setRows] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const priceDisplay = useMemo(() => formatAmountFromCents(form.priceCents), [form.priceCents]);
 
   async function refresh() {
@@ -61,23 +63,35 @@ export default function AdminExtras() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    await adminApi.saveExtra(
-      {
-        name: form.name,
-        price: Number((form.priceCents / 100).toFixed(2)),
-        available: form.available,
-        active: form.active,
-        categoryId: form.categoryId,
-      },
-      form.id || undefined
-    );
-    setForm({ ...emptyForm, categoryId: form.categoryId || categories[0]?.id || 0 });
-    refresh();
+    if (saving) {
+      return;
+    }
+    setError("");
+    setSaving(true);
+    try {
+      await adminApi.saveExtra(
+        {
+          name: form.name,
+          price: Number((form.priceCents / 100).toFixed(2)),
+          available: form.available,
+          active: form.active,
+          categoryId: form.categoryId,
+        },
+        form.id || undefined
+      );
+      setForm({ ...emptyForm, categoryId: form.categoryId || categories[0]?.id || 0 });
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível salvar o adicional");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div>
       <h1 className="section-title mb-4">Adicionais</h1>
+      {error && <p className="mb-3 text-sm text-flame">{error}</p>}
       <form onSubmit={onSubmit} className="mb-6 flex flex-wrap items-end gap-3">
         <div className="w-full max-w-xs">
           <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="extra-name">
@@ -127,7 +141,9 @@ export default function AdminExtras() {
             ))}
           </select>
         </div>
-        <button className="btn-primary">Salvar</button>
+        <button className="btn-primary" disabled={saving}>
+          {saving ? "Salvando..." : "Salvar"}
+        </button>
       </form>
       <ul className="space-y-2">
         {rows.map((e) => (

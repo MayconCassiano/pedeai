@@ -10,7 +10,11 @@ import com.hamburgueria.repository.ProductExtraRepository;
 import com.hamburgueria.repository.ProductRepository;
 import com.hamburgueria.web.ApiException;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -175,13 +179,23 @@ public class CatalogAdminService {
     }
 
     public List<Long> extraIdsForProduct(Long productId) {
-        return productExtraRepository.findByProductId(productId).stream()
-                .map(pe -> pe.getExtra().getId())
-                .toList();
+        return extraIdsByProductIds(List.of(productId)).getOrDefault(productId, List.of());
+    }
+
+    public Map<Long, List<Long>> extraIdsByProductIds(Collection<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<Long>> ids = new HashMap<>();
+        for (ProductExtra link : productExtraRepository.findByProductIdIn(productIds)) {
+            ids.computeIfAbsent(link.getId().getProductId(), ignored -> new ArrayList<>())
+                    .add(link.getExtra().getId());
+        }
+        return ids;
     }
 
     public List<Extra> extras() {
-        return extraRepository.findAll();
+        return extraRepository.findAllWithCategory();
     }
 
     public Extra createExtra(String name, BigDecimal price, boolean available, boolean active) {

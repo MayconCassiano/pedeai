@@ -15,6 +15,7 @@ export default function AdminCategories() {
   const [sortOrder, setSortOrder] = useState(1);
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const orderedRows = useMemo(() => sortByDisplayOrder(rows), [rows]);
 
@@ -39,6 +40,7 @@ export default function AdminCategories() {
       setError("Informe a ordem de exibição a partir de 1.");
       return;
     }
+    setSaving(true);
     try {
       const current = rows.find((row) => row.id === editing);
       await adminApi.saveCategory(
@@ -54,6 +56,8 @@ export default function AdminCategories() {
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível salvar a categoria");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -96,7 +100,9 @@ export default function AdminCategories() {
             onChange={(e) => setSortOrder(Number(e.target.value))}
           />
         </label>
-        <button className="btn-primary">{editing ? "Salvar ordem" : "Salvar"}</button>
+        <button className="btn-primary" disabled={saving}>
+          {saving ? "Salvando..." : editing ? "Salvar ordem" : "Salvar"}
+        </button>
       </form>
       <ul className="space-y-2">
         {orderedRows.map((c, index) => (

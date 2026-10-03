@@ -9,10 +9,14 @@ export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState(() => consumeAdminNotice());
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (sending) {
+      return;
+    }
     setError("");
     setNotice("");
     const emailError = validateAdminEmail(email);
@@ -20,6 +24,7 @@ export default function AdminLogin() {
       setError(emailError);
       return;
     }
+    setSending(true);
     try {
       const { data } = await authApi.login(email, password);
       setToken(data.token);
@@ -27,6 +32,8 @@ export default function AdminLogin() {
     } catch (err) {
       const status = err && typeof err === "object" && "status" in err ? Number(err.status) : 0;
       setError(loginErrorMessage(status, err instanceof Error ? err.message : "Falha no login"));
+    } finally {
+      setSending(false);
     }
   }
 
@@ -56,7 +63,9 @@ export default function AdminLogin() {
         </label>
         {notice && <p className="text-cheese">{notice}</p>}
         {error && <p className="text-flame">{error}</p>}
-        <button className="btn-primary w-full">Entrar</button>
+        <button className="btn-primary w-full" disabled={sending}>
+          {sending ? "Entrando..." : "Entrar"}
+        </button>
       </form>
     </div>
   );
