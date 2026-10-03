@@ -13,6 +13,31 @@ export function canShop(store: { open?: boolean } | null | undefined): boolean {
   return isStoreOpen(store);
 }
 
+export function nextStoreOpen(store: { open?: boolean } | null | undefined): boolean {
+  return !isStoreOpen(store);
+}
+
+export function withStoreOpen<T extends { open?: boolean }>(
+  settings: T,
+  open = isStoreOpen(settings)
+): T & { open: boolean } {
+  return { ...settings, open };
+}
+
+export function applyStoreOpenResponse<T extends { open?: boolean }>(
+  current: T,
+  data: { open?: boolean } | null | undefined
+): T & { open: boolean } {
+  if (!data || typeof data.open !== "boolean") {
+    throw new Error("Não foi possível confirmar o status da loja");
+  }
+  return { ...current, ...data, open: data.open };
+}
+
+export function storeOpenFeedback(open: boolean): string {
+  return open ? "Loja aberta" : "Loja fechada";
+}
+
 export function usePublicStoreRefresh(onStore: (store: Store) => void, enabled = true) {
   useEffect(() => {
     if (!enabled) {

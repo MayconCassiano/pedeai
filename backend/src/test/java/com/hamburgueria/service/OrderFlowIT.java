@@ -164,6 +164,10 @@ class OrderFlowIT {
     void adminCanOpenAndCloseTheStoreAndPublicCatalogReflectsIt() throws Exception {
         String token = jwtService.generate(
                 userRepository.findByEmail("admin@hamburgueria.local").orElseThrow());
+        mockMvc.perform(get("/api/admin/settings")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.open").value(true));
         mockMvc.perform(patch("/api/admin/settings/open")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

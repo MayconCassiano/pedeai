@@ -3,6 +3,13 @@ import { adminApi, setToken } from "../../api";
 import { validateEmailChange, validatePasswordChange } from "../../adminAccount";
 import { writeAdminNotice } from "../../adminAuth";
 import { isValidBrazilWhatsApp, normalizeBrazilWhatsApp } from "../../whatsappE164";
+import {
+  applyStoreOpenResponse,
+  isStoreOpen,
+  nextStoreOpen,
+  storeOpenFeedback,
+  withStoreOpen,
+} from "../../storeOpen";
 
 function logoutAfterCredentialChange(notice: string) {
   writeAdminNotice(notice);
@@ -30,7 +37,12 @@ export default function AdminSettings() {
   const [openError, setOpenError] = useState("");
 
   useEffect(() => {
-    adminApi.settings().then((r) => setForm(r.data));
+    adminApi
+      .settings()
+      .then((r) => setForm(withStoreOpen(r.data)))
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Não foi possível carregar as configurações");
+      });
     adminApi.account().then((r) => {
       setAccountEmail(r.data.email);
       setEmailForm((current) => ({ ...current, email: r.data.email }));
@@ -58,7 +70,7 @@ export default function AdminSettings() {
         hoursText: form.hoursText,
         instagramUrl: form.instagramUrl ?? "",
       });
-      setForm(data);
+      setForm(withStoreOpen(data));
       setOk("Salvo");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível salvar as configurações");
@@ -106,18 +118,21 @@ export default function AdminSettings() {
   }
 
   async function onToggleOpen() {
-    if (savingOpen || form == null || typeof form.open !== "boolean") {
+    if (savingOpen || form == null) {
       return;
     }
-    const next = !form.open;
+    const previous = form;
+    const next = nextStoreOpen(form);
     setSavingOpen(true);
     setOpenError("");
     setOpenFeedback("Salvando...");
     try {
       const { data } = await adminApi.setStoreOpen(next);
-      setForm(data);
-      setOpenFeedback(data.open ? "Loja aberta" : "Loja fechada");
+      const updated = applyStoreOpenResponse(previous, data);
+      setForm(updated);
+      setOpenFeedback(storeOpenFeedback(updated.open));
     } catch (err) {
+      setForm(previous);
       setOpenFeedback("");
       setOpenError(err instanceof Error ? err.message : "Não foi possível atualizar o status da loja");
     } finally {
@@ -126,10 +141,10 @@ export default function AdminSettings() {
   }
 
   if (!form) {
-    return <p className="muted">Carregando...</p>;
+    return <p className={error ? "text-sm text-flame" : "muted"}>{error || "Carregando..."}</p>;
   }
 
-  const storeOpen = Boolean(form.open);
+  const storeOpen = isStoreOpen(form);
 
   return (
     <div className="space-y-6">

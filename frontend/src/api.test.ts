@@ -93,6 +93,24 @@ describe("API request headers", () => {
     expect(lastHeaders().get("Authorization")).toBe("Bearer header.payload.signature");
   });
 
+  it("patches store open with the admin JWT and OpenPatch body", async () => {
+    setToken("header.payload.signature");
+    fetchMock.mockResolvedValue(jsonResponse({ open: false }));
+    await adminApi.setStoreOpen(false);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/admin\/settings\/open$/);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.method).toBe("PATCH");
+    expect(init.body).toBe(JSON.stringify({ open: false }));
+    expect(lastHeaders().get("Authorization")).toBe("Bearer header.payload.signature");
+    expect(lastHeaders().get("Content-Type")).toBe("application/json");
+  });
+
+  it("keeps the previous open state when PATCH /settings/open fails", async () => {
+    setToken("header.payload.signature");
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Informe o status da loja" }, 400));
+    await expect(adminApi.setStoreOpen(true)).rejects.toThrow("Informe o status da loja");
+  });
+
   it("does not put a JWT or Supabase service role in VITE_ environment variables", () => {
     const viteKeys = Object.keys(import.meta.env).filter((key) => key.startsWith("VITE_"));
     expect(viteKeys.join(",")).not.toMatch(/SERVICE_ROLE|SUPABASE_SERVICE/i);
