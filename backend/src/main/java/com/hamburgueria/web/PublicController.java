@@ -55,7 +55,8 @@ public class PublicController {
                 s.getDeliveryFee(),
                 s.getMinOrderAmount(),
                 s.getHoursText(),
-                s.getInstagramUrl());
+                s.getInstagramUrl(),
+                s.isOpen());
         return ResponseEntity.ok()
                 .header("Server-Timing", appTiming(started))
                 .body(body);

@@ -200,6 +200,14 @@ public class AdminController {
                 body.instagramUrl());
     }
 
+    @PatchMapping("/settings/open")
+    public StoreSettings setStoreOpen(@RequestBody CatalogDtos.OpenPatch body) {
+        if (body == null || body.open() == null) {
+            throw new ApiException(400, "Informe o status da loja");
+        }
+        return storeSettingsService.setOpen(body.open());
+    }
+
     @GetMapping("/orders")
     public List<Map<String, Object>> orders(
             @RequestParam(required = false) String from,

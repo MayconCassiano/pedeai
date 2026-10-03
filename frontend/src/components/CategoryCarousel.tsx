@@ -2,6 +2,7 @@ import { useEffect, useRef, type MutableRefObject, type RefObject } from "react"
 import type { Product, PublicDiscount } from "../types";
 import { productImageSrc } from "../productImage";
 import { catalogPromoPrice, discountBadge, discountOfferText } from "../publicDiscounts";
+import { STORE_CLOSED_MESSAGE } from "../storeOpen";
 import ProductImage from "./ProductImage";
 
 function money(v: number) {
@@ -263,15 +264,18 @@ export function ProductPostCard({
   discount,
   unlocked,
   priority = false,
+  purchaseEnabled = true,
   onOpen,
 }: {
   product: Product;
   discount?: PublicDiscount | null;
   unlocked?: boolean;
   priority?: boolean;
+  purchaseEnabled?: boolean;
   onOpen: () => void;
 }) {
   const soldOut = !product.available;
+  const blocked = soldOut || !purchaseEnabled;
   const promoPrice = catalogPromoPrice(Number(product.price), discount ?? null, Boolean(unlocked));
   const imageSrc = productImageSrc(product.imageUrl, "card");
   return (
@@ -317,14 +321,16 @@ export function ProductPostCard({
         <button
           type="button"
           className="product-carousel-add tap-feedback"
-          aria-label={soldOut ? "Esgotado" : "Adicionar ao carrinho"}
-          disabled={soldOut}
+          aria-label={
+            !purchaseEnabled ? STORE_CLOSED_MESSAGE : soldOut ? "Esgotado" : "Adicionar ao carrinho"
+          }
+          disabled={blocked}
           onPointerDown={(event) => {
             event.stopPropagation();
           }}
           onClick={(event) => {
             event.stopPropagation();
-            if (!soldOut) {
+            if (!blocked) {
               onOpen();
             }
           }}
@@ -346,6 +352,8 @@ export default function CategoryCarousel({
   discount,
   unlocked = false,
   eagerCount = 0,
+  layout = "carousel",
+  purchaseEnabled = true,
 }: {
   id: number;
   name: string;
@@ -356,13 +364,28 @@ export default function CategoryCarousel({
   discount?: PublicDiscount | null;
   unlocked?: boolean;
   eagerCount?: number;
+  layout?: "carousel" | "grid";
+  purchaseEnabled?: boolean;
 }) {
   const progressSync = useRef(() => {});
   const scroller = useDragScroll(() => progressSync.current());
+  const isGrid = layout === "grid";
 
   function openProduct(product: Product) {
     onOpenProduct(product);
   }
+
+  const cards = products.map((product, index) => (
+    <ProductPostCard
+      key={product.id}
+      product={product}
+      discount={discount}
+      unlocked={unlocked}
+      priority={index < eagerCount}
+      purchaseEnabled={purchaseEnabled}
+      onOpen={() => openProduct(product)}
+    />
+  ));
 
   return (
     <section id={`categoria-${id}`} className="min-w-0">
@@ -393,24 +416,33 @@ export default function CategoryCarousel({
           </button>
         )}
       </div>
-      <div
-        ref={scroller}
-        className="menu-carousel cursor-grab"
-        aria-label={`Produtos de ${name}`}
-      >
-        {products.map((product, index) => (
-          <div key={product.id} className="menu-carousel-item">
-            <ProductPostCard
-              product={product}
-              discount={discount}
-              unlocked={unlocked}
-              priority={index < eagerCount}
-              onOpen={() => openProduct(product)}
-            />
+      {isGrid ? (
+        <div className="menu-product-grid" aria-label={`Produtos de ${name}`}>
+          {cards}
+        </div>
+      ) : (
+        <>
+          <div
+            ref={scroller}
+            className="menu-carousel cursor-grab"
+            aria-label={`Produtos de ${name}`}
+          >
+            {products.map((product, index) => (
+              <div key={product.id} className="menu-carousel-item">
+                <ProductPostCard
+                  product={product}
+                  discount={discount}
+                  unlocked={unlocked}
+                  priority={index < eagerCount}
+                  purchaseEnabled={purchaseEnabled}
+                  onOpen={() => openProduct(product)}
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <CarouselProgress scroller={scroller} itemCount={products.length} syncRef={progressSync} />
+          <CarouselProgress scroller={scroller} itemCount={products.length} syncRef={progressSync} />
+        </>
+      )}
     </section>
   );
 }

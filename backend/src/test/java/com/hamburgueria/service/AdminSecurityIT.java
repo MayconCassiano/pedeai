@@ -313,6 +313,22 @@ class AdminSecurityIT {
     }
 
     @Test
+    void storeOpenCannotBeChangedWithoutAdminAuth() throws Exception {
+        mockMvc.perform(patch("/api/admin/settings/open")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"open\":false}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/admin/settings/open")
+                        .header("Authorization", "Bearer not-a-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"open\":false}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/public/store"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.open").value(true));
+    }
+
+    @Test
     void securityHeadersArePresentAndHstsIsOffInTests() throws Exception {
         mockMvc.perform(get("/api/public/store"))
                 .andExpect(status().isOk())

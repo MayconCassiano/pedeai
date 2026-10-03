@@ -10,6 +10,7 @@ export type Store = {
   minOrderAmount: number | null;
   hoursText: string;
   instagramUrl: string | null;
+  open: boolean;
 };
 
 export type PublicDiscount = {

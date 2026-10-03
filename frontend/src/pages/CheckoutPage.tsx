@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { publicApi } from "../api";
-import { applyServerTotals, buildOrderPreview } from "../orderPreview";
+import { buildOrderPreview, mergeOrderPreview } from "../orderPreview";
 import { useServerOrderTotals } from "../useServerOrderTotals";
 import { cartFingerprint, clearCart, loadCart, saveCart } from "../cart";
 import { clearCheckoutAttempt, readAttempt, resolveCheckoutAttemptKey } from "../checkoutAttempt";
@@ -12,6 +12,7 @@ import StepBack from "../components/StepBack";
 import { formatBRL } from "../money";
 import { formatBrazilMobileMask, isValidBrazilMobile, PHONE_PLACEHOLDER, toBrazilE164 } from "../phone";
 import type { CartItem, Catalog, FulfillmentType, PaymentMethod, Store } from "../types";
+import { canShop, STORE_CLOSED_MESSAGE, usePublicStoreRefresh } from "../storeOpen";
 import { openWhatsAppIfSuccess } from "../whatsapp";
 
 export default function CheckoutPage() {
@@ -52,6 +53,9 @@ export default function CheckoutPage() {
     publicApi.catalog().then((r) => setCatalog(r.data)).catch(() => undefined);
   }, []);
 
+  usePublicStoreRefresh(setStore, Boolean(store));
+  const shoppingOpen = canShop(store);
+
   useEffect(() => {
     writeCheckoutDraft({ name, phone, type, payment, street, number, complement, neighborhood, city });
   }, [name, phone, type, payment, street, number, complement, neighborhood, city]);
@@ -60,7 +64,7 @@ export default function CheckoutPage() {
     () => buildOrderPreview(items, store, type, catalog),
     [items, store, type, catalog]
   );
-  const preview = serverTotals ? applyServerTotals(localPreview, serverTotals) : localPreview;
+  const preview = mergeOrderPreview(localPreview, serverTotals);
 
   function updateItems(next: CartItem[]) {
     saveCart(next);
@@ -75,7 +79,10 @@ export default function CheckoutPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submittingRef.current || sending || items.length === 0) {
+    if (submittingRef.current || sending || items.length === 0 || !shoppingOpen) {
+      if (!shoppingOpen) {
+        setError(STORE_CLOSED_MESSAGE);
+      }
       return;
     }
     setError("");
@@ -92,6 +99,7 @@ export default function CheckoutPage() {
     });
     submittingRef.current = true;
     setSending(true);
+    const whatsappTab = window.open("about:blank", "hamburgueria-whatsapp");
     const body = {
       customerName: name,
       customerPhone: toBrazilE164(phone),
@@ -124,9 +132,12 @@ export default function CheckoutPage() {
         `hamburgueria.order.${data.orderDate}.${data.orderCode}`,
         JSON.stringify(data)
       );
-      openWhatsAppIfSuccess(status, data.whatsappUrl, data.message);
+      openWhatsAppIfSuccess(status, data.whatsappUrl, data.message, whatsappTab);
       navigate(`/pedido/${data.orderDate}/${data.orderCode}`);
     } catch (err: unknown) {
+      if (whatsappTab && !whatsappTab.closed) {
+        whatsappTab.close();
+      }
       // Keep the same attempt key so a network/timeout retry can replay safely.
       setError(err instanceof Error ? err.message : "Não foi possível enviar o pedido");
     } finally {
@@ -139,7 +150,7 @@ export default function CheckoutPage() {
     return (
       <CartMorph>
       <div className="page-shell">
-        <CustomerHeader store={store} />
+        <CustomerHeader store={store} shoppingLocked={!shoppingOpen} />
         <main className="mx-auto max-w-3xl px-4 pb-7 pt-4 sm:pb-10">
           <StepBack to={backTo} />
           <h1 className="page-title mt-4 text-center">Seu pedido</h1>
@@ -159,7 +170,7 @@ export default function CheckoutPage() {
   return (
     <CartMorph>
     <div className="page-shell">
-      <CustomerHeader store={store} />
+      <CustomerHeader store={store} shoppingLocked={!shoppingOpen} />
       <main className="mx-auto max-w-3xl px-4 pb-7 pt-4 sm:pb-10">
         <StepBack to={backTo} />
         <h1 className="page-title mt-4 text-center">Revisão do pedido</h1>
@@ -167,6 +178,11 @@ export default function CheckoutPage() {
           Confira os itens, preencha seus dados e confirme. A forma de pagamento é só uma informação
           para a hamburgueria. O site não processa pagamentos.
         </p>
+        {!shoppingOpen && (
+          <p className="store-closed-banner mt-4" role="status">
+            {STORE_CLOSED_MESSAGE}
+          </p>
+        )}
 
         <section className="card-surface mt-6 p-4 text-cream/90 sm:p-5">
           <div className="flex items-center justify-between gap-3">
@@ -371,14 +387,20 @@ export default function CheckoutPage() {
             <p className="text-[11px] uppercase tracking-[0.14em] text-mist">Total</p>
             <p className="text-lg font-bold tabular-nums text-gold">{formatBRL(preview.total)}</p>
           </div>
-          <button
-            type="submit"
-            form="checkout-form"
-            disabled={sending}
-            className="btn-primary min-h-11 min-w-[10.5rem] !py-3 text-base"
-          >
-            {sending ? "Enviando..." : "Confirmar pedido"}
-          </button>
+          {shoppingOpen ? (
+            <button
+              type="submit"
+              form="checkout-form"
+              disabled={sending}
+              className="btn-primary min-h-11 min-w-[10.5rem] !py-3 text-base"
+            >
+              {sending ? "Enviando..." : "Confirmar pedido"}
+            </button>
+          ) : (
+            <p className="max-w-[12rem] text-right text-sm font-medium text-cream" role="status">
+              {STORE_CLOSED_MESSAGE}
+            </p>
+          )}
         </div>
       </main>
     </div>

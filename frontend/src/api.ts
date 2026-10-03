@@ -189,6 +189,8 @@ export const adminApi = {
   settings: () => api<any>("/api/admin/settings"),
   saveSettings: (body: unknown) =>
     api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) }),
+  setStoreOpen: (open: boolean) =>
+    api<any>("/api/admin/settings/open", { method: "PATCH", body: JSON.stringify({ open }) }),
   orders: () => api<any[]>("/api/admin/orders"),
   order: (id: number) => api<any>(`/api/admin/orders/${id}`),
   patchStatus: (id: number, status: string) =>

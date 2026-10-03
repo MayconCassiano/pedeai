@@ -1,5 +1,6 @@
 package com.hamburgueria.domain;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -42,6 +43,10 @@ public class StoreSettings {
 
     @Column(name = "instagram_url")
     private String instagramUrl;
+
+    @JsonProperty("open")
+    @Column(name = "is_open", nullable = false)
+    private boolean open = false;
 
     public Long getId() {
         return id;
@@ -117,5 +122,13 @@ public class StoreSettings {
 
     public void setInstagramUrl(String instagramUrl) {
         this.instagramUrl = instagramUrl;
+    }
+
+    public boolean isOpen() {
+        return open;
+    }
+
+    public void setOpen(boolean open) {
+        this.open = open;
     }
 }

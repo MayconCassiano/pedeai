@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryAfterVerMais, categoryAfterVoltar, showMenuBack } from "./menuView";
+import { categoryAfterVerMais, categoryAfterVoltar, menuProductLayout, showMenuBack } from "./menuView";
 
 describe("menu Ver mais navigation", () => {
   it("opens the selected category and can return to the full menu", () => {
@@ -12,6 +12,12 @@ describe("menu Ver mais navigation", () => {
 
   it("keeps a return path whenever the menu is filtered", () => {
     expect(showMenuBack(3)).toBe(true);
+  });
+
+  it("shows a product grid after Ver mais and a carousel on the full menu", () => {
+    expect(menuProductLayout("all")).toBe("carousel");
+    expect(menuProductLayout(categoryAfterVerMais(7))).toBe("grid");
+    expect(menuProductLayout(categoryAfterVoltar())).toBe("carousel");
   });
 
   it("does not touch cart or checkout state when returning", () => {

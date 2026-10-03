@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatBRL } from "./money";
 import {
   applyServerTotals,
+  mergeOrderPreview,
   buildOrderPreview,
   lineAmount,
   previewDeliveryFee,
@@ -18,6 +19,7 @@ const store: Store = {
   minOrderAmount: null,
   hoursText: "",
   instagramUrl: null,
+  open: true,
 };
 
 const catalog: Catalog = {
@@ -224,6 +226,24 @@ describe("order preview", () => {
     expect(merged.discountAmount).toBe(5);
     expect(merged.deliveryFee).toBe(10);
     expect(merged.total).toBe(25);
+  });
+
+  it("keeps the local preview when the server totals are all zeros", () => {
+    const local = buildOrderPreview(
+      [item({ productId: 2, name: "burg1", quantity: 1 })],
+      store,
+      "DELIVERY",
+      catalog
+    );
+    expect(local.subtotal).toBeGreaterThan(0);
+    const merged = mergeOrderPreview(local, {
+      subtotal: 0,
+      discountAmount: 0,
+      deliveryFee: 0,
+      total: 0,
+    });
+    expect(merged).toEqual(local);
+    expect(mergeOrderPreview(local, null)).toEqual(local);
   });
 
   it("shows and hides a R$ 50 minimum as the eligible subtotal crosses the threshold", () => {

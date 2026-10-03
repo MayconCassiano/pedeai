@@ -144,6 +144,9 @@ public class OrderService {
 
         StoreSettings settings = storeSettingsRepository.lockFirst()
                 .orElseThrow(() -> new ApiException(500, "Loja não configurada"));
+        if (!settings.isOpen()) {
+            throw new ApiException(409, StoreSettingsService.CLOSED_MESSAGE);
+        }
 
         Map<Long, Product> products = new HashMap<>();
         for (Long productId : qtyByProduct.keySet()) {

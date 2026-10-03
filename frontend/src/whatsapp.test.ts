@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWhatsAppUrl,
+  openWhatsAppIfSuccess,
   resolveWhatsAppUrl,
   shouldOpenWhatsApp,
   whatsappPhoneFromUrl,
@@ -17,6 +18,33 @@ describe("WhatsApp open rules", () => {
     expect(shouldOpenWhatsApp(409)).toBe(false);
     expect(shouldOpenWhatsApp(500)).toBe(false);
     expect(shouldOpenWhatsApp(503)).toBe(false);
+  });
+
+  it("sends a reserved tab to WhatsApp after 2xx", () => {
+    const target = {
+      closed: false,
+      location: { href: "about:blank" },
+      close() {
+        this.closed = true;
+      },
+    };
+    expect(
+      openWhatsAppIfSuccess(201, "https://wa.me/558199981042?text=Oi", "Oi", target as unknown as Window)
+    ).toBe(true);
+    expect(target.closed).toBe(false);
+    expect(target.location.href).toBe(buildWhatsAppUrl("558199981042", "Oi"));
+  });
+
+  it("closes a reserved tab when the order response has no WhatsApp url", () => {
+    const target = {
+      closed: false,
+      location: { href: "about:blank" },
+      close() {
+        this.closed = true;
+      },
+    };
+    expect(openWhatsAppIfSuccess(201, "", "Pedido recebido.", target as unknown as Window)).toBe(false);
+    expect(target.closed).toBe(true);
   });
 });
 

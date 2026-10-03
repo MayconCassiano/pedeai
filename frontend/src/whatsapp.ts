@@ -26,14 +26,19 @@ export function resolveWhatsAppUrl(
 export function openWhatsAppIfSuccess(
   httpStatus: number,
   url: string | undefined | null,
-  message?: string | null
+  message?: string | null,
+  target?: Window | null
 ): boolean {
-  if (!shouldOpenWhatsApp(httpStatus)) {
+  const finalUrl = shouldOpenWhatsApp(httpStatus) ? resolveWhatsAppUrl(url, message) : "";
+  if (!finalUrl) {
+    if (target && !target.closed) {
+      target.close();
+    }
     return false;
   }
-  const finalUrl = resolveWhatsAppUrl(url, message);
-  if (!finalUrl) {
-    return false;
+  if (target && !target.closed) {
+    target.location.href = finalUrl;
+    return true;
   }
   window.open(finalUrl, "_blank");
   return true;

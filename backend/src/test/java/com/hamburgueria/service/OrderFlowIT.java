@@ -136,6 +136,7 @@ class OrderFlowIT {
                 BigDecimal.ZERO,
                 s.getHoursText(),
                 s.getInstagramUrl());
+        storeSettingsService.setOpen(true);
     }
 
     @Test
@@ -155,7 +156,96 @@ class OrderFlowIT {
         mockMvc.perform(get("/api/public/store"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.address").value("Rua Nova, 50 - Centro"))
-                .andExpect(jsonPath("$.instagramUrl").value("https://instagram.com/burgtest"));
+                .andExpect(jsonPath("$.instagramUrl").value("https://instagram.com/burgtest"))
+                .andExpect(jsonPath("$.open").value(true));
+    }
+
+    @Test
+    void adminCanOpenAndCloseTheStoreAndPublicCatalogReflectsIt() throws Exception {
+        String token = jwtService.generate(
+                userRepository.findByEmail("admin@hamburgueria.local").orElseThrow());
+        mockMvc.perform(patch("/api/admin/settings/open")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"open\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.open").value(false));
+        mockMvc.perform(get("/api/public/store"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.open").value(false));
+        assertThat(storeSettingsService.get().isOpen()).isFalse();
+        Boolean persisted = jdbcTemplate.queryForObject(
+                "SELECT is_open FROM store_settings ORDER BY id ASC LIMIT 1", Boolean.class);
+        assertThat(persisted).isFalse();
+
+        mockMvc.perform(patch("/api/admin/settings/open")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"open\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.open").value(true));
+        mockMvc.perform(get("/api/public/store"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.open").value(true));
+    }
+
+    @Test
+    void closedStoreRejectsPublicOrdersWithoutPersisting() throws Exception {
+        storeSettingsService.setOpen(false);
+        Product product = stockProduct("Fechado Burger", "10.00", 5);
+        long ordersBefore = orderRepository.count();
+        expectPublicOrderConflict(
+                publicOrderJson(line(product.getId(), 1)),
+                StoreSettingsService.CLOSED_MESSAGE,
+                product);
+        assertThat(orderRepository.count()).isEqualTo(ordersBefore);
+        assertThat(productRepository.findById(product.getId()).orElseThrow().isAvailable()).isTrue();
+    }
+
+    @Test
+    void openStoreStillCreatesOrdersAndWhatsAppMessage() {
+        storeSettingsService.setOpen(true);
+        Product product = stockProduct("Aberto Burger", "10.00", 5);
+        PublicOrderResponse created = orderService.createFromPublicRequest(
+                UUID.randomUUID().toString(), pickup(product.getId(), 1));
+        assertThat(created.getOrderCode()).isNotBlank();
+        assertThat(created.getWhatsappUrl()).contains("wa.me/");
+        assertThat(created.getMessage()).isNotBlank();
+    }
+
+    @Test
+    void concurrentCloseAndCreateAreConsistent() throws Exception {
+        Product product = stockProduct("Corrida Fechamento", "10.00", 5);
+        long ordersBefore = orderRepository.count();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Future<Boolean> closer = pool.submit(() -> {
+            start.await();
+            storeSettingsService.setOpen(false);
+            return true;
+        });
+        Future<Boolean> creator = pool.submit(() -> {
+            start.await();
+            try {
+                orderService.createFromPublicRequest(UUID.randomUUID().toString(), pickup(product.getId(), 1));
+                return true;
+            } catch (ApiException ex) {
+                assertThat(ex.getStatus()).isEqualTo(409);
+                assertThat(ex.getMessage()).isEqualTo(StoreSettingsService.CLOSED_MESSAGE);
+                return false;
+            }
+        });
+        start.countDown();
+        boolean created = creator.get(10, TimeUnit.SECONDS);
+        closer.get(10, TimeUnit.SECONDS);
+        pool.shutdownNow();
+        assertThat(storeSettingsService.get().isOpen()).isFalse();
+        long createdCount = orderRepository.count() - ordersBefore;
+        if (created) {
+            assertThat(createdCount).isEqualTo(1);
+        } else {
+            assertThat(createdCount).isZero();
+        }
     }
 
     @Test

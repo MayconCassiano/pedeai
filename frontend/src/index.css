@@ -91,9 +91,77 @@
     );
   }
 
-  .brand-hero > :not(.brand-hero-art) {
+  .brand-hero > :not(.brand-hero-art):not(.store-status-badge) {
     position: relative;
     z-index: 2;
+  }
+
+  .store-status-badge {
+    position: absolute;
+    right: 0.9rem;
+    bottom: 0.7rem;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    min-height: 1.7rem;
+    padding: 0.22rem 0.62rem 0.22rem 0.38rem;
+    border: 1px solid #86efac;
+    border-radius: 999px;
+    background: #121212;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .store-status-badge.is-open {
+    border-color: #86efac;
+  }
+
+  .store-status-badge.is-closed {
+    border-color: #f87171;
+  }
+
+  .store-status-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: #4ade80;
+  }
+
+  .store-status-badge.is-open .store-status-dot {
+    background: #4ade80;
+  }
+
+  .store-status-badge.is-closed .store-status-dot {
+    background: #ef4444;
+    box-shadow: none;
+  }
+
+  .store-status-label {
+    font-family: "DM Sans", system-ui, sans-serif;
+    font-size: 0.78rem;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.07em;
+    line-height: 1;
+    color: #ffffff;
+    text-transform: uppercase;
+  }
+
+  .store-status-badge.is-open .store-status-label,
+  .store-status-badge.is-closed .store-status-label {
+    color: #ffffff;
+  }
+
+  .brand-hero-hours {
+    max-width: calc(100% - 6.75rem);
+    padding-right: 0.25rem;
+  }
+
+  .store-closed-banner {
+    @apply mb-4 rounded-2xl border border-white/15 bg-[#1a1212] px-4 py-3 text-sm font-medium text-cream;
   }
 
   .card-surface {
@@ -245,6 +313,33 @@
     flex: 0 0 auto;
     width: 12.25rem;
     scroll-snap-align: start;
+  }
+
+  .menu-product-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+
+  .menu-product-grid .product-carousel-card {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .menu-product-grid .product-carousel-media {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  .menu-product-grid .product-carousel-name {
+    font-size: 1.05rem;
+  }
+
+  .menu-product-grid .product-carousel-add {
+    font-size: 0.52rem;
+    letter-spacing: 0.02em;
+    padding-inline: 0.3rem;
   }
 
   .product-carousel-card {
@@ -491,6 +586,24 @@
     width: 14.25rem;
   }
 
+  .menu-product-grid {
+    gap: 1rem;
+  }
+
+  .menu-product-grid .product-carousel-media {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  .menu-product-grid .product-carousel-name {
+    font-size: 1.2rem;
+  }
+
+  .menu-product-grid .product-carousel-add {
+    font-size: 0.58rem;
+    padding-inline: 0.4rem;
+  }
+
   .product-carousel-media {
     height: 10.5rem;
   }
@@ -536,15 +649,48 @@
   .menu-carousel-item {
     width: 14.5rem;
   }
+
+  .menu-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .menu-product-grid .product-carousel-add {
+    font-size: 0.62rem;
+  }
 }
 
 @media (min-width: 1024px) {
   .menu-carousel-item {
     width: 15.5rem;
   }
+
+  .menu-product-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 639px) {
+  .store-status-badge {
+    right: 0.7rem;
+    bottom: 0.55rem;
+    min-height: 1.55rem;
+    padding: 0.18rem 0.55rem 0.18rem 0.32rem;
+    gap: 0.32rem;
+  }
+
+  .store-status-dot {
+    width: 0.48rem;
+    height: 0.48rem;
+  }
+
+  .store-status-label {
+    font-size: 0.7rem;
+  }
+
+  .brand-hero-hours {
+    max-width: calc(100% - 6.25rem);
+  }
+
   .brand-hero::before {
     background: linear-gradient(
       180deg,

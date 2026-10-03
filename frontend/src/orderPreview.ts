@@ -180,3 +180,17 @@ export function applyServerTotals(preview: OrderPreview, server: ServerOrderTota
     total: asMoney(server.total),
   };
 }
+
+export function isUsableServerTotals(local: OrderPreview, server: ServerOrderTotals): boolean {
+  return !(local.subtotal > 0 && asMoney(server.subtotal) === 0 && asMoney(server.total) === 0);
+}
+
+export function mergeOrderPreview(
+  local: OrderPreview,
+  server: ServerOrderTotals | null | undefined
+): OrderPreview {
+  if (!server || !isUsableServerTotals(local, server)) {
+    return local;
+  }
+  return applyServerTotals(local, server);
+}

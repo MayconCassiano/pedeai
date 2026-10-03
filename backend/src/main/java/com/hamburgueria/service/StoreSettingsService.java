@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StoreSettingsService {
 
+    public static final String CLOSED_MESSAGE = "Estamos fechados no momento";
+
     private final StoreSettingsRepository repository;
 
     public StoreSettingsService(StoreSettingsRepository repository) {
@@ -43,6 +45,14 @@ public class StoreSettingsService {
         settings.setMinOrderAmount(minOrderAmount);
         settings.setHoursText(hoursText);
         settings.setInstagramUrl(blankToNull(instagramUrl));
+        return settings;
+    }
+
+    @Transactional
+    public StoreSettings setOpen(boolean open) {
+        StoreSettings settings = repository.lockFirstForUpdate()
+                .orElseThrow(() -> new ApiException(500, "Loja não configurada"));
+        settings.setOpen(open);
         return settings;
     }
 

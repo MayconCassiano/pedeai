@@ -1,0 +1,5 @@
+ALTER TABLE store_settings
+    ADD COLUMN is_open BOOLEAN NOT NULL DEFAULT TRUE;
+
+ALTER TABLE store_settings
+    ALTER COLUMN is_open SET DEFAULT FALSE;

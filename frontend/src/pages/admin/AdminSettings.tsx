@@ -25,6 +25,9 @@ export default function AdminSettings() {
   const [passwordError, setPasswordError] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [savingOpen, setSavingOpen] = useState(false);
+  const [openFeedback, setOpenFeedback] = useState("");
+  const [openError, setOpenError] = useState("");
 
   useEffect(() => {
     adminApi.settings().then((r) => setForm(r.data));
@@ -102,12 +105,64 @@ export default function AdminSettings() {
     }
   }
 
+  async function onToggleOpen() {
+    if (savingOpen || form == null || typeof form.open !== "boolean") {
+      return;
+    }
+    const next = !form.open;
+    setSavingOpen(true);
+    setOpenError("");
+    setOpenFeedback("Salvando...");
+    try {
+      const { data } = await adminApi.setStoreOpen(next);
+      setForm(data);
+      setOpenFeedback(data.open ? "Loja aberta" : "Loja fechada");
+    } catch (err) {
+      setOpenFeedback("");
+      setOpenError(err instanceof Error ? err.message : "Não foi possível atualizar o status da loja");
+    } finally {
+      setSavingOpen(false);
+    }
+  }
+
   if (!form) {
     return <p className="muted">Carregando...</p>;
   }
 
+  const storeOpen = Boolean(form.open);
+
   return (
     <div className="space-y-6">
+      <section className="card-surface max-w-xl space-y-3 p-6">
+        <h2 className="section-title text-lg">Status da loja</h2>
+        <p className="text-sm muted">
+          Controle manual. A loja {storeOpen ? "está aceitando pedidos" : "não está aceitando pedidos"}.
+        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-semibold uppercase tracking-[0.12em] text-cream">
+            {storeOpen ? "LOJA ABERTA" : "LOJA FECHADA"}
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={storeOpen}
+            disabled={savingOpen}
+            onClick={() => void onToggleOpen()}
+            className={`relative h-8 w-14 rounded-full border transition ${
+              storeOpen ? "border-gold/50 bg-ember" : "border-white/15 bg-[#2a2a2a]"
+            } ${savingOpen ? "cursor-wait opacity-70" : ""}`}
+          >
+            <span
+              className={`absolute top-0.5 h-6 w-6 rounded-full bg-cream transition ${
+                storeOpen ? "left-7" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+        {savingOpen && <p className="text-sm muted">Salvando...</p>}
+        {openFeedback && !savingOpen && <p className="text-cheese">{openFeedback}</p>}
+        {openError && <p className="text-sm text-flame">{openError}</p>}
+      </section>
       <form onSubmit={onSubmit} className="card-surface max-w-xl space-y-3 p-6">
         <h1 className="section-title">Configurações</h1>
         <input className="field-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

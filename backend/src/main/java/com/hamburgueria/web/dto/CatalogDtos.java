@@ -13,7 +13,8 @@ public class CatalogDtos {
             BigDecimal deliveryFee,
             BigDecimal minOrderAmount,
             String hoursText,
-            String instagramUrl) {}
+            String instagramUrl,
+            boolean open) {}
 
     public record PublicExtra(Long id, String name, BigDecimal price) {}
 
@@ -65,6 +66,8 @@ public class CatalogDtos {
             BigDecimal minOrderAmount,
             String hoursText,
             String instagramUrl) {}
+
+    public record OpenPatch(Boolean open) {}
 
     public record StatusPatch(String status) {}
 

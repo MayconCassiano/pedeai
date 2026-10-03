@@ -2,17 +2,19 @@ import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from
 import { Link } from "react-router-dom";
 import { publicApi } from "../api";
 import ProductImage from "../components/ProductImage";
+import StoreStatusBadge from "../components/StoreStatusBadge";
 import { productImageSrc } from "../productImage";
 import { loadCart, saveCart } from "../cart";
 import CategoryCarousel, { useDragScroll } from "../components/CategoryCarousel";
 import { sortByDisplayOrder } from "../displayOrder";
 import CustomerHeader from "../components/CustomerHeader";
 import { canAddProductToCart } from "../catalogAvailability";
+import { canShop, isStoreOpen, STORE_CLOSED_MESSAGE, usePublicStoreRefresh } from "../storeOpen";
 import { showProductExtras } from "../extraCategory";
-import { categoryAfterVoltar, showMenuBack } from "../menuView";
+import { categoryAfterVoltar, menuProductLayout, showMenuBack } from "../menuView";
 import { instagramHref, storeAddress } from "../storeContact";
 import { formatBRL } from "../money";
-import { applyServerTotals, buildOrderPreview, discountQuoteLines } from "../orderPreview";
+import { buildOrderPreview, discountQuoteLines, mergeOrderPreview } from "../orderPreview";
 import {
   categoryDiscount,
   discountBadge,
@@ -73,9 +75,11 @@ export default function HomePage() {
     };
   }, []);
 
+  usePublicStoreRefresh(setStore, Boolean(store));
+
   const serverTotals = useServerOrderTotals(cartItems, "PICKUP");
   const localCart = buildOrderPreview(cartItems, store, "PICKUP", catalog);
-  const livePreview = serverTotals ? applyServerTotals(localCart, serverTotals) : localCart;
+  const livePreview = mergeOrderPreview(localCart, serverTotals);
   const discounts = catalog?.discounts ?? [];
   const purchasePromos = orderDiscounts(discounts);
   const quoteLines = useMemo(() => discountQuoteLines(cartItems, catalog), [cartItems, catalog]);
@@ -111,8 +115,10 @@ export default function HomePage() {
     });
   }
 
+  const shoppingOpen = canShop(store);
+
   function addToCart(product: Product, extras: Extra[], notes: string, quantity: number) {
-    if (!canAddProductToCart(product)) {
+    if (!canAddProductToCart(product, store)) {
       return;
     }
     const items = loadCart();
@@ -140,7 +146,7 @@ export default function HomePage() {
 
   return (
     <div className="page-shell overflow-x-hidden">
-      <CustomerHeader store={store} />
+      <CustomerHeader store={store} shoppingLocked={!shoppingOpen} />
 
       <section className="brand-hero">
         <img
@@ -148,7 +154,7 @@ export default function HomePage() {
           src="/assets/brand/art-banner-hero.png"
           alt=""
         />
-        <div className="mx-auto max-w-6xl px-4 pb-4 pt-6 sm:pb-7 sm:pt-12">
+        <div className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:pb-14 sm:pt-12">
           <h1 className="max-w-xl font-display text-[2.15rem] leading-[0.95] tracking-normal text-cream sm:text-6xl">
             O hit para
             <span className="block text-gold">sua fome.</span>
@@ -165,6 +171,7 @@ export default function HomePage() {
             </div>
           )}
         </div>
+        {store && <StoreStatusBadge open={isStoreOpen(store)} />}
       </section>
 
       {catalog && categories.length > 0 && (
@@ -195,6 +202,11 @@ export default function HomePage() {
         className={`mx-auto max-w-6xl overflow-x-hidden px-4 py-5 sm:py-8${cartItems.length ? " pb-28" : ""}`}
       >
         {error && <p className="mb-4 text-flame">{error}</p>}
+        {store && !shoppingOpen && (
+          <p className="store-closed-banner" role="status">
+            {STORE_CLOSED_MESSAGE}
+          </p>
+        )}
 
         {!catalog && !error && (
           <p className="loading-pulse muted py-8 text-center">Carregando cardápio…</p>
@@ -253,7 +265,9 @@ export default function HomePage() {
                 onOpenProduct={setActiveProduct}
                 discount={discount}
                 unlocked={view?.unlocked ?? false}
-                eagerCount={sectionIndex === 0 ? 2 : 0}
+                eagerCount={sectionIndex === 0 ? (categoryId === "all" ? 2 : 4) : 0}
+                layout={menuProductLayout(categoryId)}
+                purchaseEnabled={shoppingOpen}
               />
             );
           })}
@@ -272,6 +286,7 @@ export default function HomePage() {
           })()}
           onClose={() => setActiveProduct(null)}
           onConfirm={addToCart}
+          purchaseEnabled={shoppingOpen}
         />
       )}
 
@@ -304,9 +319,13 @@ export default function HomePage() {
                 <dd>{formatBRL(livePreview.total)}</dd>
               </div>
             </dl>
-            <Link to="/checkout" className="btn-primary min-h-11 shrink-0 !px-4 !py-2 text-sm">
-              Ver pedido
-            </Link>
+            {shoppingOpen ? (
+              <Link to="/checkout" className="btn-primary min-h-11 shrink-0 !px-4 !py-2 text-sm">
+                Ver pedido
+              </Link>
+            ) : (
+              <p className="max-w-[10rem] text-right text-xs font-medium text-cream/90">{STORE_CLOSED_MESSAGE}</p>
+            )}
           </div>
         </div>
       )}
@@ -393,12 +412,14 @@ function ProductSheet({
   view,
   onClose,
   onConfirm,
+  purchaseEnabled = true,
 }: {
   product: Product;
   discount?: ReturnType<typeof categoryDiscount>;
   view?: { unlocked: boolean; offer: string; progress: string | null } | null;
   onClose: () => void;
   onConfirm: (product: Product, extras: Extra[], notes: string, quantity: number) => void;
+  purchaseEnabled?: boolean;
 }) {
   const [notes, setNotes] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
@@ -455,7 +476,7 @@ function ProductSheet({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!canAddProductToCart(product)) {
+    if (!purchaseEnabled || !canAddProductToCart(product)) {
       return;
     }
     runAfterExit(() =>
@@ -607,7 +628,12 @@ function ProductSheet({
         </div>
 
         <div className="product-sheet-actions">
-          <button type="submit" className="btn-primary min-h-11 flex-1 !py-2.5">
+          {!purchaseEnabled && (
+            <p className="w-full text-center text-sm font-medium text-cream" role="status">
+              {STORE_CLOSED_MESSAGE}
+            </p>
+          )}
+          <button type="submit" className="btn-primary min-h-11 flex-1 !py-2.5" disabled={!purchaseEnabled}>
             Adicionar ao pedido
           </button>
           <button type="button" className="btn-secondary min-h-11 flex-1" onClick={() => runAfterExit(onClose)}>

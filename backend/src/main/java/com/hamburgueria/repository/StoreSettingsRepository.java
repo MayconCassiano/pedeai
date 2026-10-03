@@ -14,8 +14,17 @@ public interface StoreSettingsRepository extends JpaRepository<StoreSettings, Lo
     @Query("SELECT s FROM StoreSettings s ORDER BY s.id ASC")
     List<StoreSettings> lockAllOrdered();
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM StoreSettings s ORDER BY s.id ASC")
+    List<StoreSettings> lockAllForUpdate();
+
     default Optional<StoreSettings> lockFirst() {
         List<StoreSettings> all = lockAllOrdered();
+        return all.isEmpty() ? Optional.empty() : Optional.of(all.getFirst());
+    }
+
+    default Optional<StoreSettings> lockFirstForUpdate() {
+        List<StoreSettings> all = lockAllForUpdate();
         return all.isEmpty() ? Optional.empty() : Optional.of(all.getFirst());
     }
 }
