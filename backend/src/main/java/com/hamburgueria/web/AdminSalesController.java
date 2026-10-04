@@ -1,8 +1,10 @@
 package com.hamburgueria.web;
 
 import com.hamburgueria.service.DateRange;
+import com.hamburgueria.service.PoiOrderReportWriter;
 import com.hamburgueria.service.SalesDashboardService;
 import com.hamburgueria.service.SalesHistoryService;
+import com.hamburgueria.web.ApiException;
 import com.hamburgueria.web.dto.SalesDtos;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -43,9 +45,13 @@ public class AdminSalesController {
     public ResponseEntity<byte[]> export(@RequestParam String from, @RequestParam String to) {
         DateRange period = DateRange.parse(from, to);
         byte[] xlsx = salesHistoryService.export(period);
+        if (!PoiOrderReportWriter.isXlsx(xlsx)) {
+            throw new ApiException(500, "Não foi possível gerar o relatório XLSX. Nenhum pedido foi excluído.");
+        }
         String filename = "historico-pedidos-" + period.from() + "-" + period.to() + ".xlsx";
         return ResponseEntity.ok()
                 .contentType(XLSX)
+                .contentLength(xlsx.length)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .body(xlsx);
     }

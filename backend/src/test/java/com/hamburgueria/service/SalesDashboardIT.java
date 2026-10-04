@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -203,8 +204,18 @@ class SalesDashboardIT {
                         .param("from", "2026-05-08")
                         .param("to", "2026-05-08"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Content-Type",
+                        org.hamcrest.Matchers.containsString(
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
+                .andExpect(header().string(
+                        "Content-Disposition",
+                        org.hamcrest.Matchers.containsString("historico-pedidos-2026-05-08-2026-05-08.xlsx")))
                 .andReturn();
-        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(exported.getResponse().getContentAsByteArray()))) {
+        byte[] xlsx = exported.getResponse().getContentAsByteArray();
+        assertThat(PoiOrderReportWriter.isXlsx(xlsx)).isTrue();
+        assertThat(xlsx.length).isGreaterThan(200);
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
             Sheet pedidos = workbook.getSheet("Pedidos");
             Sheet resumo = workbook.getSheet("Resumo");
             assertThat(pedidos.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Data");
@@ -235,6 +246,28 @@ class SalesDashboardIT {
         assertThat(orderRepository.findById(cancelled.getId())).isEmpty();
         assertThat(orderRepository.findById(open.getId())).isPresent();
         assertThat(orderService.getById(open.getId()).getStatus()).isEqualTo(OrderStatus.RECEBIDO);
+    }
+
+    @Test
+    void historyExportWithoutOrdersStillReturnsValidXlsx() throws Exception {
+        MvcResult exported = mockMvc.perform(get("/api/admin/history/export")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .param("from", "2010-01-01")
+                        .param("to", "2010-01-02"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Content-Type",
+                        org.hamcrest.Matchers.containsString(
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(".xlsx")))
+                .andReturn();
+        byte[] xlsx = exported.getResponse().getContentAsByteArray();
+        assertThat(PoiOrderReportWriter.isXlsx(xlsx)).isTrue();
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+            assertThat(workbook.getSheet("Pedidos").getRow(0).getCell(0).getStringCellValue()).isEqualTo("Data");
+            assertThat(workbook.getSheet("Pedidos").getRow(1).getCell(0).getStringCellValue())
+                    .isEqualTo(PoiOrderReportWriter.EMPTY_FILTERS_MESSAGE);
+        }
     }
 
     @Test

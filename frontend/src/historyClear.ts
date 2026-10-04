@@ -19,6 +19,23 @@ export function canDeleteHistory(state: HistoryClearState): boolean {
 
 export const TOP_PRODUCTS_PREVIEW = 8;
 
+export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+export function xlsxBlobFromResponse(contentType: string | null, bytes: ArrayBuffer): Blob {
+  const type = contentType ?? "";
+  if (type.includes("application/json") || type.startsWith("text/")) {
+    throw new Error("Não foi possível gerar o relatório");
+  }
+  if (bytes.byteLength < 4) {
+    throw new Error("Relatório vazio. Tente novamente.");
+  }
+  const signature = new Uint8Array(bytes, 0, 2);
+  if (signature[0] !== 0x50 || signature[1] !== 0x4b) {
+    throw new Error("Não foi possível gerar o relatório");
+  }
+  return new Blob([bytes], { type: XLSX_MIME });
+}
+
 export function visibleTopProducts<T>(products: T[], expanded: boolean, limit = TOP_PRODUCTS_PREVIEW): T[] {
   if (expanded || products.length <= limit) {
     return products;

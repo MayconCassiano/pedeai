@@ -1,4 +1,5 @@
 import { adminUnauthorizedAction } from "./adminAuth";
+import { xlsxBlobFromResponse } from "./historyClear";
 import type { Catalog, PublicOrder, SalesDashboard, ServerOrderTotals, Store } from "./types";
 
 const TOKEN_KEY = "hamburgueria.admin.token";
@@ -234,5 +235,6 @@ async function adminBlob(path: string): Promise<Blob> {
     applyAdminUnauthorized(path, res.status);
     throw Object.assign(new Error(await parseError(res)), { status: res.status });
   }
-  return res.blob();
+  const bytes = await res.arrayBuffer();
+  return xlsxBlobFromResponse(res.headers.get("content-type"), bytes);
 }

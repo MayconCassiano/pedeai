@@ -151,7 +151,7 @@ export default function HomePage() {
       <section className="brand-hero">
         <img
           className="brand-hero-art"
-          src="/assets/brand/art-banner-hero.png"
+          src="/assets/brand/art-banner-hero.webp"
           alt=""
         />
         <div className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:pb-14 sm:pt-12">
