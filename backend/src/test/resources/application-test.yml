@@ -10,8 +10,14 @@ app:
   admin:
     email: admin@hamburgueria.local
     password: admin123
+  platform-admin:
+    email:
+    password:
   cors:
     origins: https://burg-test-1-0.vercel.app,http://localhost:5173
+  public-app-url: http://localhost:5173
+  invites:
+    ttl-days: 7
   rate-limit:
     orders-per-minute: 100000
     login-attempts: 5

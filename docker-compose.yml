@@ -25,6 +25,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a random value with at least 32 characters}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@hamburgueria.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       TRUST_FORWARDED_HEADERS: ${TRUST_FORWARDED_HEADERS:-true}
       HSTS_ENABLED: ${HSTS_ENABLED:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:80,http://localhost:5173,http://127.0.0.1,http://127.0.0.1:80,http://127.0.0.1:5173}

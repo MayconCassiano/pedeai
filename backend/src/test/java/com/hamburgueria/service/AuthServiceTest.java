@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.hamburgueria.domain.Role;
 import com.hamburgueria.domain.User;
+import com.hamburgueria.repository.StoreMembershipRepository;
 import com.hamburgueria.repository.UserRepository;
 import com.hamburgueria.security.JwtService;
 import com.hamburgueria.validation.EmailAddresses;
@@ -29,6 +30,9 @@ class AuthServiceTest {
     UserRepository userRepository;
 
     @Mock
+    StoreMembershipRepository storeMembershipRepository;
+
+    @Mock
     PasswordEncoder passwordEncoder;
 
     @Mock
@@ -39,7 +43,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         when(passwordEncoder.encode("invalid-login-placeholder")).thenReturn("dummy-hash");
-        authService = new AuthService(userRepository, passwordEncoder, jwtService);
+        authService = new AuthService(userRepository, storeMembershipRepository, passwordEncoder, jwtService);
     }
 
     @Test
@@ -86,6 +90,16 @@ class AuthServiceTest {
                 .extracting(ex -> ((ApiException) ex).getStatus())
                 .isEqualTo(400);
         verify(userRepository, never()).findByEmailIgnoreCase(anyString());
+    }
+
+    @Test
+    void loginReturnsTokenForPlatformAdmin() {
+        User user = admin("dono@pedeai.test", true);
+        user.setRole(Role.PLATFORM_ADMIN);
+        when(userRepository.findByEmailIgnoreCase("dono@pedeai.test")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret", "hash")).thenReturn(true);
+        when(jwtService.generate(user)).thenReturn("platform-jwt");
+        assertThat(authService.login("dono@pedeai.test", "secret")).isEqualTo("platform-jwt");
     }
 
     @Test

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { publicApi } from "../api";
 import CustomerHeader from "../components/CustomerHeader";
+import { orderCacheKey, useCustomerScope } from "../customerScope";
 import StepBack from "../components/StepBack";
 import type { PublicOrder } from "../types";
 import { resolveWhatsAppUrl } from "../whatsapp";
@@ -10,16 +10,14 @@ function money(v: number) {
   return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function cacheKey(orderDate: string, code: string) {
-  return `hamburgueria.order.${orderDate}.${code}`;
-}
-
 function matches(order: PublicOrder, orderDate: string, code: string) {
   return order.orderDate === orderDate && order.orderCode === code;
 }
 
 export default function OrderPage() {
   const { orderDate, code } = useParams();
+  const { slug, href, api } = useCustomerScope();
+  const home = href("/");
   const [order, setOrder] = useState<PublicOrder | null>(null);
   const [error, setError] = useState("");
 
@@ -28,7 +26,7 @@ export default function OrderPage() {
     if (!orderDate || !code) {
       return;
     }
-    const key = cacheKey(orderDate, code);
+    const key = orderCacheKey(slug, orderDate, code);
     const cachedRaw = sessionStorage.getItem(key);
     let hasMatch = false;
     if (cachedRaw) {
@@ -46,7 +44,7 @@ export default function OrderPage() {
       setOrder(null);
     }
     let cancelled = false;
-    publicApi
+    api
       .order(orderDate, code)
       .then((r) => {
         if (cancelled) {
@@ -70,7 +68,7 @@ export default function OrderPage() {
     return () => {
       cancelled = true;
     };
-  }, [orderDate, code]);
+  }, [orderDate, code, slug, api]);
 
   const visible = order && orderDate && code && matches(order, orderDate, code) ? order : null;
 
@@ -78,7 +76,7 @@ export default function OrderPage() {
     <div className="page-shell">
       <CustomerHeader />
       <main className="mx-auto max-w-3xl px-4 pb-7 pt-4 sm:pb-10">
-        <StepBack to="/" />
+        <StepBack to={home} />
         <h1 className="page-title mt-4 text-center">Pedido {code}</h1>
         {error && (
           <p className="feedback-error mt-4" role="alert">
@@ -128,7 +126,7 @@ export default function OrderPage() {
             </a>
           </div>
         )}
-        <Link to="/" className="mt-6 inline-flex min-h-11 items-center font-medium text-cheese hover:text-ember">
+        <Link to={home} className="mt-6 inline-flex min-h-11 items-center font-medium text-cheese hover:text-ember">
           Voltar ao cardápio
         </Link>
       </main>

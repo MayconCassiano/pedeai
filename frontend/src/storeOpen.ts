@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { publicApi } from "./api";
+import { publicApiFor } from "./api";
 import type { Store } from "./types";
 
 export const STORE_CLOSED_MESSAGE = "Estamos fechados no momento";
@@ -38,7 +38,7 @@ export function storeOpenFeedback(open: boolean): string {
   return open ? "Loja aberta" : "Loja fechada";
 }
 
-export function usePublicStoreRefresh(onStore: (store: Store) => void, enabled = true) {
+export function usePublicStoreRefresh(onStore: (store: Store) => void, enabled = true, slug?: string) {
   useEffect(() => {
     if (!enabled) {
       return;
@@ -46,7 +46,7 @@ export function usePublicStoreRefresh(onStore: (store: Store) => void, enabled =
     let cancelled = false;
     async function refresh() {
       try {
-        const { data } = await publicApi.store();
+        const { data } = await publicApiFor(slug).store();
         if (!cancelled) {
           onStore(data);
         }
@@ -68,5 +68,5 @@ export function usePublicStoreRefresh(onStore: (store: Store) => void, enabled =
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled, onStore]);
+  }, [enabled, onStore, slug]);
 }

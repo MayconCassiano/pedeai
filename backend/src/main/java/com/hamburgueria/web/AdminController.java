@@ -2,10 +2,7 @@ package com.hamburgueria.web;
 
 import com.hamburgueria.domain.Category;
 import com.hamburgueria.domain.Extra;
-import com.hamburgueria.domain.FulfillmentType;
 import com.hamburgueria.domain.Order;
-import com.hamburgueria.domain.OrderItem;
-import com.hamburgueria.domain.OrderItemExtra;
 import com.hamburgueria.domain.OrderStatus;
 import com.hamburgueria.domain.Product;
 import com.hamburgueria.domain.StoreSettings;
@@ -17,7 +14,6 @@ import com.hamburgueria.service.OrderService;
 import com.hamburgueria.service.StoreSettingsService;
 import com.hamburgueria.web.dto.CatalogDtos;
 import com.hamburgueria.web.dto.DiscountDtos;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,6 +38,7 @@ public class AdminController {
     private final OrderQueryService orderQueryService;
     private final ImageStorageService imageStorageService;
     private final DiscountService discountService;
+    private final AdminViews adminViews;
 
     public AdminController(
             CatalogAdminService catalogAdminService,
@@ -49,13 +46,15 @@ public class AdminController {
             OrderService orderService,
             OrderQueryService orderQueryService,
             ImageStorageService imageStorageService,
-            DiscountService discountService) {
+            DiscountService discountService,
+            AdminViews adminViews) {
         this.catalogAdminService = catalogAdminService;
         this.storeSettingsService = storeSettingsService;
         this.orderService = orderService;
         this.orderQueryService = orderQueryService;
         this.imageStorageService = imageStorageService;
         this.discountService = discountService;
+        this.adminViews = adminViews;
     }
 
     @GetMapping("/categories")
@@ -84,7 +83,7 @@ public class AdminController {
         Map<Long, List<Long>> extraIds = catalogAdminService.extraIdsByProductIds(
                 products.stream().map(Product::getId).toList());
         return products.stream()
-                .map(product -> productMap(product, extraIds.getOrDefault(product.getId(), List.of())))
+                .map(product -> adminViews.productMap(product, extraIds.getOrDefault(product.getId(), List.of())))
                 .toList();
     }
 
@@ -99,7 +98,7 @@ public class AdminController {
         if (body.extraIds() != null) {
             catalogAdminService.setProductExtras(p.getId(), body.extraIds());
         }
-        return productMap(p);
+        return adminViews.productMap(p);
     }
 
     @PutMapping("/products/{id}")
@@ -114,7 +113,7 @@ public class AdminController {
         if (body.extraIds() != null) {
             catalogAdminService.setProductExtras(id, body.extraIds());
         }
-        return productMap(p);
+        return adminViews.productMap(p);
     }
 
     @PatchMapping("/products/{id}")
@@ -122,7 +121,7 @@ public class AdminController {
         if (body.available() == null) {
             throw new ApiException(400, "Informe a disponibilidade");
         }
-        return productMap(catalogAdminService.setAvailable(id, body.available()));
+        return adminViews.productMap(catalogAdminService.setAvailable(id, body.available()));
     }
 
     @PostMapping("/products/{id}/image")
@@ -130,7 +129,7 @@ public class AdminController {
         catalogAdminService.getProduct(id);
         String storedPath = imageStorageService.store(file);
         catalogAdminService.setImage(id, storedPath);
-        return productMap(catalogAdminService.getProduct(id));
+        return adminViews.productMap(catalogAdminService.getProduct(id));
     }
 
     @DeleteMapping("/products/{id}")
@@ -228,7 +227,7 @@ public class AdminController {
         List<Order> orders = filtered
                 ? orderQueryService.search(from, to, status, fulfillmentType, paymentPaid)
                 : orderService.list();
-        return orders.stream().map(this::orderSummary).toList();
+        return orders.stream().map(adminViews::orderSummary).toList();
     }
 
     private static boolean notBlank(String value) {
@@ -237,89 +236,18 @@ public class AdminController {
 
     @GetMapping("/orders/{id}")
     public Map<String, Object> order(@PathVariable Long id) {
-        return orderDetail(orderService.getById(id));
+        return adminViews.orderDetail(orderService.getById(id));
     }
 
     @PatchMapping("/orders/{id}/status")
     public Map<String, Object> patchStatus(@PathVariable Long id, @RequestBody CatalogDtos.StatusPatch body) {
         OrderStatus status = OrderStatus.valueOf(body.status());
-        return orderDetail(orderService.updateStatus(id, status));
+        return adminViews.orderDetail(orderService.updateStatus(id, status));
     }
 
     @PatchMapping("/orders/{id}/payment")
     public Map<String, Object> patchPayment(
             @PathVariable Long id, @jakarta.validation.Valid @RequestBody CatalogDtos.PaymentPatch body) {
-        return orderDetail(orderService.updatePaymentPaid(id, body.paid()));
-    }
-
-    private Map<String, Object> productMap(Product p) {
-        return productMap(p, catalogAdminService.extraIdsForProduct(p.getId()));
-    }
-
-    private Map<String, Object> productMap(Product p, List<Long> extraIds) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("id", p.getId());
-        map.put("categoryId", p.getCategory().getId());
-        map.put("name", p.getName());
-        map.put("description", p.getDescription());
-        map.put("price", p.getPrice());
-        map.put("imagePath", p.getImagePath());
-        map.put("imageUrl", imageStorageService.toPublicUrl(p.getImagePath()));
-        map.put("available", p.isAvailable());
-        map.put("sortOrder", p.getSortOrder());
-        map.put("extraIds", extraIds);
-        return map;
-    }
-
-    private Map<String, Object> orderSummary(Order o) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("id", o.getId());
-        map.put("publicCode", o.getPublicCode());
-        map.put("orderDate", o.getOrderDate());
-        map.put("status", o.getStatus());
-        map.put("fulfillmentType", o.getFulfillmentType());
-        map.put("customerName", o.getCustomerName());
-        map.put("total", o.getTotal());
-        map.put("paymentMethod", o.getPaymentMethod());
-        map.put("paymentPaid", o.isPaymentPaid());
-        map.put("createdAt", o.getCreatedAt());
-        return map;
-    }
-
-    private Map<String, Object> orderDetail(Order o) {
-        Map<String, Object> map = orderSummary(o);
-        map.put("customerPhone", o.getCustomerPhone());
-        map.put("addressStreet", o.getAddressStreet());
-        map.put("addressNumber", o.getAddressNumber());
-        map.put("addressComplement", o.getAddressComplement());
-        map.put("addressNeighborhood", o.getAddressNeighborhood());
-        map.put("addressCity", o.getAddressCity());
-        map.put("subtotal", o.getSubtotal());
-        map.put("discountName", o.getDiscountName());
-        map.put("discountAmount", o.getDiscountAmount());
-        map.put("deliveryFee", o.getDeliveryFee());
-        map.put("whatsappUrl", o.getWhatsappUrl());
-        map.put("whatsappMessage", o.getWhatsappMessage());
-        map.put("pickup", o.getFulfillmentType() == FulfillmentType.PICKUP);
-        map.put("items", o.getItems().stream().map(this::itemMap).toList());
-        return map;
-    }
-
-    private Map<String, Object> itemMap(OrderItem item) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("productName", item.getProductName());
-        map.put("unitPrice", item.getUnitPrice());
-        map.put("quantity", item.getQuantity());
-        map.put("notes", item.getNotes());
-        map.put("extras", item.getExtras().stream().map(this::extraMap).toList());
-        return map;
-    }
-
-    private Map<String, Object> extraMap(OrderItemExtra extra) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("name", extra.getExtraName());
-        map.put("unitPrice", extra.getUnitPrice());
-        map.put("quantity", extra.getQuantity());
-        return map;
+        return adminViews.orderDetail(orderService.updatePaymentPaid(id, body.paid()));
     }
 }

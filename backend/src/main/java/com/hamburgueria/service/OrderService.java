@@ -9,7 +9,9 @@ import com.hamburgueria.domain.OrderItem;
 import com.hamburgueria.domain.OrderItemExtra;
 import com.hamburgueria.domain.OrderStatus;
 import com.hamburgueria.domain.Product;
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.domain.StoreSettings;
+import com.hamburgueria.domain.StoreStatus;
 import com.hamburgueria.repository.ExtraRepository;
 import com.hamburgueria.repository.NativeLockRepository;
 import com.hamburgueria.repository.OrderDailySequenceRepository;
@@ -68,6 +70,7 @@ public class OrderService {
     private final CatalogAdminService catalogAdminService;
     private final DiscountService discountService;
     private final OrderDailySequenceRepository orderDailySequenceRepository;
+    private final StoreContext storeContext;
     private final Clock clock;
     private final ZoneId zoneId;
 
@@ -81,6 +84,7 @@ public class OrderService {
             CatalogAdminService catalogAdminService,
             DiscountService discountService,
             OrderDailySequenceRepository orderDailySequenceRepository,
+            StoreContext storeContext,
             Clock clock,
             ZoneId zoneId) {
         this.nativeLockRepository = nativeLockRepository;
@@ -92,23 +96,41 @@ public class OrderService {
         this.catalogAdminService = catalogAdminService;
         this.discountService = discountService;
         this.orderDailySequenceRepository = orderDailySequenceRepository;
+        this.storeContext = storeContext;
         this.clock = clock;
         this.zoneId = zoneId;
     }
 
     @Transactional
     public PublicOrderResponse createFromPublicRequest(String rawKey, PublicCreateOrderRequest request) {
+        return createForStore(storeContext.requireLegacyStore(), rawKey, request);
+    }
+
+    @Transactional
+    public PublicOrderResponse createForStore(Store store, String rawKey, PublicCreateOrderRequest request) {
+        if (store == null || store.getId() == null) {
+            throw new ApiException(500, "Loja não configurada");
+        }
+        if (store.getStatus() != StoreStatus.ACTIVE) {
+            throw new ApiException(409, "Loja indisponível");
+        }
         String key = IdempotencyKeyValidator.validate(rawKey);
         request.setCustomerPhone(WhatsAppE164.requireCustomerPhone(request.getCustomerPhone()));
         for (int attempt = 0; attempt < MAX_IDEMPOTENCY_ATTEMPTS; attempt++) {
-            if (nativeLockRepository.insertIdempotencyKey(key)) {
-                return createOwned(key, request);
+            if (nativeLockRepository.insertIdempotencyKey(store.getId(), key)) {
+                return createOwned(store, key, request);
             }
-            OrderIdempotencyKey existing = orderIdempotencyRepository.lockShareByKey(key).orElse(null);
+            OrderIdempotencyKey existing = orderIdempotencyRepository
+                    .lockShareByStoreAndKey(store.getId(), key)
+                    .orElse(null);
             if (existing == null) {
                 continue;
             }
             if (existing.getOrder() != null) {
+                if (existing.getOrder().getStore() == null
+                        || !store.getId().equals(existing.getOrder().getStore().getId())) {
+                    throw new ApiException(500, "Idempotency-Key inconsistente");
+                }
                 Long orderId = existing.getOrder().getId();
                 Order order = orderRepository.findByIdWithItems(orderId)
                         .orElseThrow(() -> new ApiException(500, "Pedido de replay não encontrado"));
@@ -120,7 +142,7 @@ public class OrderService {
         throw new ApiException(503, "Não foi possível processar a chave de idempotência. Tente novamente.");
     }
 
-    private PublicOrderResponse createOwned(String key, PublicCreateOrderRequest request) {
+    private PublicOrderResponse createOwned(Store store, String key, PublicCreateOrderRequest request) {
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new ApiException(400, "Pedido sem itens");
         }
@@ -142,7 +164,7 @@ public class OrderService {
             }
         }
 
-        StoreSettings settings = storeSettingsRepository.lockFirst()
+        StoreSettings settings = storeSettingsRepository.lockByStoreId(store.getId())
                 .orElseThrow(() -> new ApiException(500, "Loja não configurada"));
         if (!settings.isOpen()) {
             throw new ApiException(409, StoreSettingsService.CLOSED_MESSAGE);
@@ -150,14 +172,14 @@ public class OrderService {
 
         Map<Long, Product> products = new HashMap<>();
         for (Long productId : qtyByProduct.keySet()) {
-            Product product = productRepository.lockById(productId)
+            Product product = productRepository.lockByIdAndStoreId(productId, store.getId())
                     .orElseThrow(() -> new ApiException(400, "Produto não encontrado"));
             products.put(productId, product);
         }
 
         Map<Long, Extra> extras = new HashMap<>();
         for (Long extraId : extraIds) {
-            Extra extra = extraRepository.lockById(extraId)
+            Extra extra = extraRepository.lockByIdAndStoreId(extraId, store.getId())
                     .orElseThrow(() -> new ApiException(400, "Adicional inválido"));
             extras.put(extraId, extra);
         }
@@ -228,8 +250,8 @@ public class OrderService {
             throw new ApiException(500, "Desconto inválido");
         }
         BigDecimal total = subtotal.subtract(discount).add(fee).setScale(2, RoundingMode.HALF_UP);
-        nativeLockRepository.ensureDailySequenceRow(today);
-        OrderDailySequence sequence = orderDailySequenceRepository.lockByDate(today)
+        nativeLockRepository.ensureDailySequenceRow(store.getId(), today);
+        OrderDailySequence sequence = orderDailySequenceRepository.lockByStoreAndDate(store.getId(), today)
                 .orElseThrow(() -> new ApiException(500, "Sequência diária indisponível"));
         if (sequence.getLastNumber() >= 9999) {
             throw new ApiException(400, "Limite diário de pedidos atingido");
@@ -238,6 +260,7 @@ public class OrderService {
         String publicCode = String.format("%04d", sequence.getLastNumber());
 
         Order order = new Order();
+        order.setStore(store);
         order.setPublicCode(publicCode);
         order.setOrderDate(today);
         order.setStatus(OrderStatus.RECEBIDO);
@@ -261,6 +284,7 @@ public class OrderService {
         for (PublicCreateOrderRequest.Item reqItem : request.getItems()) {
             Product product = products.get(reqItem.getProductId());
             OrderItem item = new OrderItem();
+            item.setStore(store);
             item.setProduct(product);
             item.setProductName(WhatsAppMessageBuilder.visibleText(product.getName()));
             item.setUnitPrice(product.getPrice());
@@ -283,7 +307,8 @@ public class OrderService {
         order.setWhatsappUrl("");
         orderRepository.saveAndFlush(order);
 
-        OrderIdempotencyKey keyEntity = orderIdempotencyRepository.findById(key)
+        OrderIdempotencyKey keyEntity = orderIdempotencyRepository
+                .findByStoreIdAndIdempotencyKey(store.getId(), key)
                 .orElseThrow(() -> new ApiException(500, "Chave de idempotência não encontrada"));
         keyEntity.setOrder(order);
         orderIdempotencyRepository.save(keyEntity);
@@ -299,6 +324,11 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public PublicOrderPreviewResponse preview(PublicOrderPreviewRequest request) {
+        return preview(storeContext.requireLegacyStore(), request);
+    }
+
+    @Transactional(readOnly = true)
+    public PublicOrderPreviewResponse preview(Store store, PublicOrderPreviewRequest request) {
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new ApiException(400, "Pedido sem itens");
         }
@@ -320,20 +350,22 @@ public class OrderService {
             }
         }
 
-        StoreSettings settings = storeSettingsRepository.findAll().stream()
-                .findFirst()
+        if (store == null || store.getId() == null) {
+            throw new ApiException(500, "Loja não configurada");
+        }
+        StoreSettings settings = storeSettingsRepository.findByStore_Id(store.getId())
                 .orElseThrow(() -> new ApiException(500, "Loja não configurada"));
 
         Map<Long, Product> products = new HashMap<>();
         for (Long productId : qtyByProduct.keySet()) {
-            Product product = productRepository.findById(productId)
+            Product product = productRepository.findByIdAndStore_Id(productId, store.getId())
                     .orElseThrow(() -> new ApiException(400, "Produto não encontrado"));
             products.put(productId, product);
         }
 
         Map<Long, Extra> extras = new HashMap<>();
         for (Long extraId : extraIds) {
-            Extra extra = extraRepository.findById(extraId)
+            Extra extra = extraRepository.findByIdAndStore_Id(extraId, store.getId())
                     .orElseThrow(() -> new ApiException(400, "Adicional inválido"));
             extras.put(extraId, extra);
         }
@@ -388,8 +420,13 @@ public class OrderService {
 
     @Transactional
     public Order updateStatus(Long orderId, OrderStatus target) {
-        Order order = orderRepository.lockById(orderId)
-                .orElseThrow(() -> new ApiException(404, "Pedido não encontrado"));
+        return updateStatus(storeContext.requireLegacyStore(), orderId, target);
+    }
+
+    @Transactional
+    public Order updateStatus(Store store, Long orderId, OrderStatus target) {
+        Order order = requireStoreOrder(store, orderRepository.lockById(orderId)
+                .orElseThrow(() -> new ApiException(404, "Pedido não encontrado")));
         // Force-load items/product while holding the order row lock.
         order.getItems().forEach(item -> {
             if (item.getProduct() != null) {
@@ -435,8 +472,13 @@ public class OrderService {
 
     @Transactional
     public Order updatePaymentPaid(Long orderId, boolean paid) {
-        Order order = orderRepository.lockById(orderId)
-                .orElseThrow(() -> new ApiException(404, "Pedido não encontrado"));
+        return updatePaymentPaid(storeContext.requireLegacyStore(), orderId, paid);
+    }
+
+    @Transactional
+    public Order updatePaymentPaid(Store store, Long orderId, boolean paid) {
+        Order order = requireStoreOrder(store, orderRepository.lockById(orderId)
+                .orElseThrow(() -> new ApiException(404, "Pedido não encontrado")));
         order.setPaymentPaid(paid);
         Order loaded = orderRepository.findByIdWithItems(order.getId()).orElse(order);
         loaded.getItems().forEach(item -> item.getExtras().size());
@@ -445,13 +487,21 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public Order getByPublicCodeAndDate(LocalDate orderDate, String code) {
+        return getByPublicCodeAndDate(storeContext.requireLegacyStore(), orderDate, code);
+    }
+
+    @Transactional(readOnly = true)
+    public Order getByPublicCodeAndDate(Store store, LocalDate orderDate, String code) {
         if (orderDate == null) {
             throw new ApiException(400, "Data do pedido inválida");
         }
         if (code == null || !code.matches("\\d{4}")) {
             throw new ApiException(400, "Código do pedido inválido");
         }
-        Order ref = orderRepository.findByPublicCodeAndOrderDate(code, orderDate)
+        if (store == null || store.getId() == null) {
+            throw new ApiException(500, "Loja não configurada");
+        }
+        Order ref = orderRepository.findByStore_IdAndPublicCodeAndOrderDate(store.getId(), code, orderDate)
                 .orElseThrow(() -> new ApiException(404, "Pedido não encontrado"));
         Order order = orderRepository.findByIdWithItems(ref.getId())
                 .orElseThrow(() -> new ApiException(404, "Pedido não encontrado"));
@@ -472,14 +522,34 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<Order> list() {
-        return orderRepository.findAll();
+        return list(storeContext.requireLegacyStore());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Order> list(Store store) {
+        return orderRepository.findByStore_IdOrderByIdAsc(store.getId());
     }
 
     @Transactional(readOnly = true)
     public Order getById(Long id) {
-        Order order = orderRepository.findByIdWithItems(id)
-                .orElseThrow(() -> new ApiException(404, "Pedido não encontrado"));
+        return getById(storeContext.requireLegacyStore(), id);
+    }
+
+    @Transactional(readOnly = true)
+    public Order getById(Store store, Long id) {
+        Order order = requireStoreOrder(store, orderRepository.findByIdWithItems(id)
+                .orElseThrow(() -> new ApiException(404, "Pedido não encontrado")));
         order.getItems().forEach(item -> item.getExtras().size());
+        return order;
+    }
+
+    private static Order requireStoreOrder(Store store, Order order) {
+        if (store == null
+                || store.getId() == null
+                || order.getStore() == null
+                || !store.getId().equals(order.getStore().getId())) {
+            throw new ApiException(404, "Pedido não encontrado");
+        }
         return order;
     }
 

@@ -3,6 +3,7 @@ package com.hamburgueria.service;
 import com.hamburgueria.domain.FulfillmentType;
 import com.hamburgueria.domain.Order;
 import com.hamburgueria.domain.OrderStatus;
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.repository.OrderRepository;
 import com.hamburgueria.web.ApiException;
 import jakarta.persistence.criteria.Predicate;
@@ -26,6 +27,17 @@ public class OrderQueryService {
     @Transactional(readOnly = true)
     public List<Order> search(
             String fromRaw, String toRaw, String statusRaw, String fulfillmentRaw, Boolean paymentPaid) {
+        return search(null, fromRaw, toRaw, statusRaw, fulfillmentRaw, paymentPaid);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Order> search(
+            Store store,
+            String fromRaw,
+            String toRaw,
+            String statusRaw,
+            String fulfillmentRaw,
+            Boolean paymentPaid) {
         LocalDate from = optionalDate(fromRaw, "Data inicial inválida");
         LocalDate to = optionalDate(toRaw, "Data final inválida");
         if (from != null && to != null && from.isAfter(to)) {
@@ -36,6 +48,11 @@ public class OrderQueryService {
         return orderRepository.findAll(
                 (root, query, cb) -> {
                     List<Predicate> predicates = new ArrayList<>();
+                    if (store == null) {
+                        predicates.add(cb.isTrue(root.get("store").get("legacy")));
+                    } else {
+                        predicates.add(cb.equal(root.get("store").get("id"), store.getId()));
+                    }
                     if (from != null) {
                         predicates.add(cb.greaterThanOrEqualTo(root.get("orderDate"), from));
                     }

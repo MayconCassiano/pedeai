@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import { displayNumber, nextDisplayOrder, sortByDisplayOrder } from "../../displayOrder";
 
 type CategoryRow = {
@@ -10,6 +10,7 @@ type CategoryRow = {
 };
 
 export default function AdminCategories() {
+  const adminApi = useAdminApi();
   const [rows, setRows] = useState<CategoryRow[]>([]);
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState(1);
@@ -24,7 +25,7 @@ export default function AdminCategories() {
   }
   useEffect(() => {
     refresh().catch((e) => setError(e instanceof Error ? e.message : "Não foi possível carregar as categorias"));
-  }, []);
+  }, [adminApi]);
 
   useEffect(() => {
     if (editing == null) {
@@ -78,12 +79,12 @@ export default function AdminCategories() {
   return (
     <div>
       <h1 className="section-title mb-4">Categorias</h1>
-      {error && <p className="mb-3 text-sm text-flame">{error}</p>}
+      {error && <p className="admin-alert admin-alert-error mb-3" role="alert">{error}</p>}
       <form onSubmit={onSubmit} className="mb-6 flex flex-wrap items-end gap-2">
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-cream/90">Nome</span>
           <input
-            className="field-input max-w-xs"
+            className="field-input w-full max-w-xs"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Nome"
@@ -92,7 +93,7 @@ export default function AdminCategories() {
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-cream/90">Ordem de exibição</span>
           <input
-            className="field-input w-28"
+            className="field-input w-full max-w-28"
             type="number"
             min={1}
             step={1}
@@ -106,7 +107,7 @@ export default function AdminCategories() {
       </form>
       <ul className="space-y-2">
         {orderedRows.map((c, index) => (
-          <li key={c.id} className="card-surface flex justify-between gap-3 p-3">
+          <li key={c.id} className="card-surface flex flex-wrap items-center justify-between gap-3 p-3">
             <span>
               <span className="mr-2 text-sm font-semibold text-gold">{displayNumber(index)}.</span>
               {c.name}

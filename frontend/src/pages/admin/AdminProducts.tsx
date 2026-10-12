@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import ProductImage from "../../components/ProductImage";
 import { extrasForCategory } from "../../extraCategory";
 import { nextDisplayOrder, normalizeDisplayOrder } from "../../displayOrder";
@@ -66,6 +66,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 export default function AdminProducts() {
+  const adminApi = useAdminApi();
   const [products, setProducts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [extras, setExtras] = useState<any[]>([]);
@@ -94,7 +95,7 @@ export default function AdminProducts() {
 
   useEffect(() => {
     refresh().catch((e) => setError(e.message));
-  }, []);
+  }, [adminApi]);
 
   useEffect(() => {
     if (editing) {
@@ -402,8 +403,8 @@ export default function AdminProducts() {
 
         {(error || success) && (
           <div className="md:col-span-2">
-            {error && <p className="text-sm text-flame">{error}</p>}
-            {success && <p className="text-sm text-cheese">{success}</p>}
+            {error && <p className="admin-alert admin-alert-error" role="alert">{error}</p>}
+            {success && <p className="admin-alert admin-alert-ok" role="status">{success}</p>}
           </div>
         )}
 

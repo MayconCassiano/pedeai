@@ -1,11 +1,11 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { publicApi } from "../api";
 import { buildOrderPreview, mergeOrderPreview } from "../orderPreview";
 import { useServerOrderTotals } from "../useServerOrderTotals";
 import { cartFingerprint, clearCart, loadCart, saveCart } from "../cart";
 import { clearCheckoutAttempt, readAttempt, resolveCheckoutAttemptKey } from "../checkoutAttempt";
-import { clearCheckoutDraft, previousCheckoutStep, readCheckoutDraft, writeCheckoutDraft } from "../checkoutDraft";
+import { clearCheckoutDraft, readCheckoutDraft, writeCheckoutDraft } from "../checkoutDraft";
+import { orderCacheKey, useCustomerScope } from "../customerScope";
 import CartMorph from "../components/CartMorph";
 import CustomerHeader from "../components/CustomerHeader";
 import StepBack from "../components/StepBack";
@@ -17,7 +17,8 @@ import { openWhatsAppIfSuccess } from "../whatsapp";
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const [items, setItems] = useState<CartItem[]>(() => loadCart());
+  const { slug, href, api } = useCustomerScope();
+  const [items, setItems] = useState<CartItem[]>(() => loadCart(slug));
   const fingerprint = useMemo(() => cartFingerprint(items), [items]);
   const [store, setStore] = useState<Store | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -33,12 +34,16 @@ export default function CheckoutPage() {
   const [city, setCity] = useState(draft?.city ?? "");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const serverTotals = useServerOrderTotals(items, type);
+  const serverTotals = useServerOrderTotals(items, type, slug);
   const submittingRef = useRef(false);
-  const backTo = previousCheckoutStep("/checkout") ?? "/";
+  const backTo = href("/");
 
   useEffect(() => {
-    publicApi.store().then((r) => {
+    setItems(loadCart(slug));
+  }, [slug]);
+
+  useEffect(() => {
+    api.store().then((r) => {
       setStore(r.data);
       setType((current) => {
         if (current === "PICKUP" && !r.data.pickupEnabled && r.data.deliveryEnabled) {
@@ -50,10 +55,10 @@ export default function CheckoutPage() {
         return current;
       });
     });
-    publicApi.catalog().then((r) => setCatalog(r.data)).catch(() => undefined);
-  }, []);
+    api.catalog().then((r) => setCatalog(r.data)).catch(() => undefined);
+  }, [api]);
 
-  usePublicStoreRefresh(setStore, Boolean(store));
+  usePublicStoreRefresh(setStore, Boolean(store), slug);
   const shoppingOpen = canShop(store);
 
   useEffect(() => {
@@ -67,7 +72,7 @@ export default function CheckoutPage() {
   const preview = mergeOrderPreview(localPreview, serverTotals);
 
   function updateItems(next: CartItem[]) {
-    saveCart(next);
+    saveCart(next, slug);
     setItems(next);
   }
 
@@ -117,7 +122,7 @@ export default function CheckoutPage() {
       })),
     };
     try {
-      const { status, data } = await publicApi.createOrder(body, key);
+      const { status, data } = await api.createOrder(body, key);
       console.info("[CHECKOUT] response", {
         status,
         orderCode: data.orderCode,
@@ -127,13 +132,10 @@ export default function CheckoutPage() {
       clearCheckoutAttempt();
       clearCheckoutDraft();
       console.info("[CHECKOUT] attempt cleared", { remaining: readAttempt() });
-      clearCart();
-      sessionStorage.setItem(
-        `hamburgueria.order.${data.orderDate}.${data.orderCode}`,
-        JSON.stringify(data)
-      );
+      clearCart(slug);
+      sessionStorage.setItem(orderCacheKey(slug, data.orderDate, data.orderCode), JSON.stringify(data));
       openWhatsAppIfSuccess(status, data.whatsappUrl, data.message, whatsappTab);
-      navigate(`/pedido/${data.orderDate}/${data.orderCode}`);
+      navigate(href(`/pedido/${data.orderDate}/${data.orderCode}`));
     } catch (err: unknown) {
       if (whatsappTab && !whatsappTab.closed) {
         whatsappTab.close();
@@ -157,7 +159,7 @@ export default function CheckoutPage() {
           <p className="mt-3 text-center text-sm muted">Nenhum item ainda.</p>
           <div className="card-surface mt-8 p-8 text-center">
             <p className="muted">Seu carrinho está vazio.</p>
-            <Link to="/" className="btn-primary mt-5 inline-flex min-h-11">
+            <Link to={backTo} className="btn-primary mt-5 inline-flex min-h-11">
               Ver cardápio
             </Link>
           </div>
@@ -187,7 +189,7 @@ export default function CheckoutPage() {
         <section className="card-surface mt-6 p-4 text-cream/90 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 className="checkout-section-title">Seu pedido</h2>
-            <Link to="/" className="text-xs font-semibold uppercase tracking-[0.12em] text-gold/90 hover:text-gold">
+            <Link to={backTo} className="text-xs font-semibold uppercase tracking-[0.12em] text-gold/90 hover:text-gold">
               Adicionar itens
             </Link>
           </div>

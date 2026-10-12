@@ -83,6 +83,53 @@ public class ImageStorageService {
         return validated.filename();
     }
 
+    public String storeForStore(long storeId, MultipartFile file) {
+        if (storeId <= 0) {
+            throw new ApiException(400, "Loja inválida");
+        }
+        ValidatedImage validated = validate(file);
+        String objectPath = storeObjectPath(storeId, validated.filename());
+        if (remoteImageStore.enabled()) {
+            remoteImageStore.upload(objectPath, validated.bytes(), validated.contentType());
+            log.info("Product image stored provider=supabase objectPath={}", objectPath);
+            return objectPath;
+        }
+        if (!allowsLocalFallback()) {
+            throw new ApiException(500, REMOTE_NOT_CONFIGURED);
+        }
+        try {
+            Path target = localStorePath(objectPath);
+            Files.createDirectories(target.getParent());
+            Files.write(target, validated.bytes());
+        } catch (IOException e) {
+            throw new ApiException(500, "Falha ao salvar imagem");
+        }
+        log.info("Product image stored provider=local objectPath={}", objectPath);
+        return objectPath;
+    }
+
+    public boolean deleteIfOwned(long storeId, String imagePath) {
+        if (!isOwnedByStore(storeId, imagePath)) {
+            return false;
+        }
+        if (remoteImageStore.enabled()) {
+            try {
+                remoteImageStore.delete(imagePath);
+                log.info("Product image deleted provider=supabase objectPath={}", imagePath);
+                return true;
+            } catch (RuntimeException ex) {
+                log.warn("Product image delete failed provider=supabase objectPath={}", imagePath);
+                return false;
+            }
+        }
+        try {
+            return Files.deleteIfExists(localStorePath(imagePath));
+        } catch (IOException e) {
+            log.warn("Product image delete failed provider=local objectPath={}", imagePath);
+            return false;
+        }
+    }
+
     public String toPublicUrl(String imagePath) {
         if (imagePath == null || imagePath.isBlank()) {
             return null;
@@ -93,6 +140,9 @@ public class ImageStorageService {
         }
         if (remoteImageStore.enabled() && isRemoteObject(value)) {
             return remoteImageStore.publicUrl(value);
+        }
+        if (value.startsWith("stores/")) {
+            return "/api/public/images/" + value;
         }
         String filename = value.contains("/") ? value.substring(value.lastIndexOf('/') + 1) : value;
         return "/api/public/images/" + filename;
@@ -139,6 +189,50 @@ public class ImageStorageService {
         throw new ApiException(404, "Imagem não encontrada");
     }
 
+    public PublicImage loadStoreProduct(long storeId, String filename) {
+        String objectPath = storeObjectPath(storeId, filename);
+        Path local = localStorePath(objectPath);
+        if (Files.exists(local)) {
+            try {
+                log.info("Product image served provider=local objectPath={}", objectPath);
+                return new PublicImage(Files.readAllBytes(local), contentTypeFor(filename));
+            } catch (IOException e) {
+                throw new ApiException(404, "Imagem não encontrada");
+            }
+        }
+        if (remoteImageStore.enabled()) {
+            var downloaded = remoteImageStore.download(objectPath);
+            if (downloaded.isPresent()) {
+                RemoteImageStore.RemoteObject object = downloaded.get();
+                String type = object.contentType() == null || object.contentType().isBlank()
+                        ? contentTypeFor(filename)
+                        : object.contentType();
+                log.info("Product image served provider=supabase objectPath={}", objectPath);
+                return new PublicImage(object.bytes(), type);
+            }
+        }
+        throw new ApiException(404, "Imagem não encontrada");
+    }
+
+    static String storeObjectPath(long storeId, String filename) {
+        if (storeId <= 0) {
+            throw new ApiException(404, "Imagem não encontrada");
+        }
+        return "stores/" + storeId + "/products/" + sanitizeFilename(filename);
+    }
+
+    static boolean isOwnedByStore(long storeId, String imagePath) {
+        if (storeId <= 0 || imagePath == null || imagePath.isBlank()) {
+            return false;
+        }
+        String prefix = "stores/" + storeId + "/products/";
+        if (!imagePath.startsWith(prefix)) {
+            return false;
+        }
+        String filename = imagePath.substring(prefix.length());
+        return imagePath.equals(storeObjectPath(storeId, filename));
+    }
+
     boolean allowsLocalFallback() {
         if ("local".equalsIgnoreCase(storageProvider)) {
             return true;
@@ -158,6 +252,17 @@ public class ImageStorageService {
 
     static boolean hostedOnSupabasePostgres(String datasourceUrl) {
         return datasourceUrl != null && datasourceUrl.toLowerCase().contains("supabase.co");
+    }
+
+    private Path localStorePath(String objectPath) {
+        if (!objectPath.startsWith("stores/") || objectPath.contains("..") || objectPath.contains("\\")) {
+            throw new ApiException(404, "Imagem não encontrada");
+        }
+        Path path = uploadDir.resolve(objectPath).normalize();
+        if (!path.startsWith(uploadDir)) {
+            throw new ApiException(404, "Imagem não encontrada");
+        }
+        return path;
     }
 
     private Path safeLocalPath(String filename) {

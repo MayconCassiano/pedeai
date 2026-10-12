@@ -6,6 +6,7 @@ import com.hamburgueria.domain.DiscountScope;
 import com.hamburgueria.domain.DiscountValueType;
 import com.hamburgueria.domain.Extra;
 import com.hamburgueria.domain.Product;
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.repository.CategoryRepository;
 import com.hamburgueria.repository.DiscountRepository;
 import com.hamburgueria.web.ApiException;
@@ -33,59 +34,92 @@ public class DiscountService {
 
     private final DiscountRepository discountRepository;
     private final CategoryRepository categoryRepository;
+    private final StoreContext storeContext;
     private final Clock clock;
     private final ZoneId zoneId;
 
     public DiscountService(
             DiscountRepository discountRepository,
             CategoryRepository categoryRepository,
+            StoreContext storeContext,
             Clock clock,
             ZoneId zoneId) {
         this.discountRepository = discountRepository;
         this.categoryRepository = categoryRepository;
+        this.storeContext = storeContext;
         this.clock = clock;
         this.zoneId = zoneId;
     }
 
     @Transactional(readOnly = true)
     public List<DiscountDtos.DiscountResponse> list() {
-        return discountRepository.findAllWithCategories().stream().map(this::toResponse).toList();
+        return list(legacyStore());
+    }
+
+    @Transactional(readOnly = true)
+    public List<DiscountDtos.DiscountResponse> list(Store store) {
+        return discountRepository.findAllWithCategoriesByStoreId(store.getId()).stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     @Transactional
     public DiscountDtos.DiscountResponse create(DiscountDtos.DiscountBody body) {
+        return create(legacyStore(), body);
+    }
+
+    @Transactional
+    public DiscountDtos.DiscountResponse create(Store store, DiscountDtos.DiscountBody body) {
         Discount discount = new Discount();
+        discount.setStore(store);
         apply(discount, body);
         return toResponse(discountRepository.save(discount));
     }
 
     @Transactional
     public DiscountDtos.DiscountResponse update(Long id, DiscountDtos.DiscountBody body) {
-        Discount discount = discountRepository.findByIdWithCategories(id)
-                .orElseThrow(() -> new ApiException(404, "Desconto não encontrado"));
+        return update(legacyStore(), id, body);
+    }
+
+    @Transactional
+    public DiscountDtos.DiscountResponse update(Store store, Long id, DiscountDtos.DiscountBody body) {
+        Discount discount = requireDiscount(store, id);
         apply(discount, body);
         return toResponse(discount);
     }
 
     @Transactional
     public DiscountDtos.DiscountResponse setActive(Long id, boolean active) {
-        Discount discount = discountRepository.findByIdWithCategories(id)
-                .orElseThrow(() -> new ApiException(404, "Desconto não encontrado"));
+        return setActive(legacyStore(), id, active);
+    }
+
+    @Transactional
+    public DiscountDtos.DiscountResponse setActive(Store store, Long id, boolean active) {
+        Discount discount = requireDiscount(store, id);
         discount.setActive(active);
         return toResponse(discount);
     }
 
     @Transactional
     public void delete(Long id) {
-        Discount discount = discountRepository.findById(id)
-                .orElseThrow(() -> new ApiException(404, "Desconto não encontrado"));
+        delete(legacyStore(), id);
+    }
+
+    @Transactional
+    public void delete(Store store, Long id) {
+        Discount discount = requireDiscount(store, id);
         discountRepository.delete(discount);
     }
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.PublicDiscount> currentPublic() {
+        return currentPublic(legacyStore());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.PublicDiscount> currentPublic(Store store) {
         LocalDate today = LocalDate.now(clock.withZone(zoneId));
-        return discountRepository.findActiveWithCategories().stream()
+        return discountRepository.findActiveWithCategoriesByStoreId(store.getId()).stream()
                 .filter(discount -> DiscountCalculator.isCurrent(discount, today))
                 .map(this::toPublic)
                 .toList();
@@ -98,7 +132,9 @@ public class DiscountService {
             Map<Long, Extra> extras,
             LocalDate today) {
         List<DiscountCalculator.QuoteLine> lines = quoteLines(items, products, extras);
-        return DiscountCalculator.choose(discountRepository.findActiveWithCategories(), lines, today);
+        Long storeId = storeIdOf(products);
+        return DiscountCalculator.choose(
+                discountRepository.findActiveWithCategoriesByStoreId(storeId), lines, today);
     }
 
     public static List<DiscountCalculator.QuoteLine> quoteLines(
@@ -146,7 +182,7 @@ public class DiscountService {
         if (body.minOrderAmount() != null && body.minOrderAmount().compareTo(BigDecimal.ZERO) < 0) {
             throw new ApiException(400, "Valor mínimo de compra inválido");
         }
-        Set<Category> categories = resolveCategories(body.scope(), body.categoryIds());
+        Set<Category> categories = resolveCategories(discount.getStore(), body.scope(), body.categoryIds());
         discount.setName(name);
         discount.setValue(body.value().setScale(2, RoundingMode.HALF_UP));
         discount.setValueType(body.valueType());
@@ -159,22 +195,64 @@ public class DiscountService {
         discount.getCategories().addAll(categories);
     }
 
-    private Set<Category> resolveCategories(DiscountScope scope, List<Long> categoryIds) {
+    private Set<Category> resolveCategories(Store store, DiscountScope scope, List<Long> categoryIds) {
         if (scope != DiscountScope.CATEGORY) {
             return new LinkedHashSet<>();
         }
         if (categoryIds == null || categoryIds.isEmpty()) {
             throw new ApiException(400, "Selecione a categoria que receberá o desconto");
         }
+        if (store == null || store.getId() == null) {
+            throw new ApiException(500, "Loja não configurada");
+        }
         Set<Category> categories = new LinkedHashSet<>();
         for (Long categoryId : new LinkedHashSet<>(categoryIds)) {
             if (categoryId == null) {
                 throw new ApiException(400, "Categoria inválida");
             }
-            categories.add(categoryRepository.findById(categoryId)
-                    .orElseThrow(() -> new ApiException(400, "Categoria não encontrada")));
+            Category category = categoryRepository.findById(categoryId)
+                    .orElseThrow(() -> new ApiException(400, "Categoria não encontrada"));
+            if (category.getStore() == null || !store.getId().equals(category.getStore().getId())) {
+                throw new ApiException(400, "Categoria não encontrada");
+            }
+            categories.add(category);
         }
         return categories;
+    }
+
+    private Store legacyStore() {
+        return storeContext.requireLegacyStore();
+    }
+
+    private Discount requireDiscount(Store store, Long id) {
+        Discount discount = discountRepository.findByIdWithCategories(id)
+                .orElseThrow(() -> new ApiException(404, "Desconto não encontrado"));
+        if (store == null
+                || store.getId() == null
+                || discount.getStore() == null
+                || !store.getId().equals(discount.getStore().getId())) {
+            throw new ApiException(404, "Desconto não encontrado");
+        }
+        return discount;
+    }
+
+    private static Long storeIdOf(Map<Long, Product> products) {
+        Long storeId = null;
+        for (Product product : products.values()) {
+            if (product.getStore() == null || product.getStore().getId() == null) {
+                throw new ApiException(400, "Produto não encontrado");
+            }
+            Long current = product.getStore().getId();
+            if (storeId == null) {
+                storeId = current;
+            } else if (!storeId.equals(current)) {
+                throw new ApiException(400, "Pedido não pode misturar lojas");
+            }
+        }
+        if (storeId == null) {
+            throw new ApiException(400, "Pedido sem itens");
+        }
+        return storeId;
     }
 
     private static BigDecimal normalizeMin(BigDecimal min) {

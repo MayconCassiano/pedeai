@@ -35,6 +35,9 @@ app:
   admin:
     email: ${ADMIN_EMAIL:admin@hamburgueria.local}
     password: ${ADMIN_PASSWORD}
+  platform-admin:
+    email: ${PLATFORM_ADMIN_EMAIL:}
+    password: ${PLATFORM_ADMIN_PASSWORD:}
   cors:
     origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:8080,http://localhost,http://127.0.0.1:5173,http://127.0.0.1:8080,http://127.0.0.1}
   upload-dir: ${APP_UPLOAD_DIR:./uploads}
@@ -48,6 +51,9 @@ app:
   orders:
     retention-days: ${ORDER_RETENTION_DAYS:7}
     cleanup-cron: ${ORDER_CLEANUP_CRON:0 20 3 * * *}
+  public-app-url: ${PUBLIC_APP_URL:http://localhost:5173}
+  invites:
+    ttl-days: ${INVITE_TTL_DAYS:7}
   rate-limit:
     orders-per-minute: 20
     login-attempts: 5

@@ -1,88 +1,114 @@
-import { Navigate, NavLink, Outlet } from "react-router-dom";
-import { getToken, setToken } from "../../api";
+import { useEffect, useState, type ReactNode } from "react";
+import { Navigate, Outlet } from "react-router-dom";
+import { useAdminScope } from "../../adminScope";
+import AdminShell, { type AdminNavItem } from "../../components/AdminShell";
+import { getToken } from "../../api";
+import { tokenRole } from "../../adminAuth";
 import { AdminOrderMonitorProvider, useAdminOrderMonitor } from "./AdminOrderMonitor";
+import "../../admin-ui.css";
 
 export default function AdminLayout() {
+  const { slug } = useAdminScope();
   if (!getToken()) {
     return <Navigate to="/admin/login" replace />;
   }
+  const role = tokenRole();
+  if (role === "PLATFORM_ADMIN") {
+    return <Navigate to="/admin/plataforma" replace />;
+  }
+  if (role === "STORE_ADMIN" && !slug) {
+    return <Navigate to="/admin/lojas" replace />;
+  }
   return (
-    <AdminOrderMonitorProvider>
-      <AdminChrome />
-    </AdminOrderMonitorProvider>
+    <StoreMembershipGate>
+      <AdminOrderMonitorProvider>
+        <AdminChrome />
+      </AdminOrderMonitorProvider>
+    </StoreMembershipGate>
   );
 }
 
+function StoreMembershipGate({ children }: { children: ReactNode }) {
+  const { slug, api } = useAdminScope();
+  const [allowed, setAllowed] = useState<boolean | null>(slug ? null : true);
+
+  useEffect(() => {
+    if (!slug) {
+      setAllowed(true);
+      return;
+    }
+    let cancelled = false;
+    api
+      .memberships()
+      .then((response) => {
+        if (!cancelled) {
+          setAllowed(response.data.some((store) => store.slug === slug));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAllowed(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, slug]);
+
+  if (allowed == null) {
+    return (
+      <div className="admin-app">
+        <p className="admin-empty loading-pulse">Carregando loja...</p>
+      </div>
+    );
+  }
+  if (!allowed) {
+    return (
+      <div className="admin-app">
+        <p className="admin-empty">Loja não encontrada</p>
+      </div>
+    );
+  }
+  return children;
+}
+
 function AdminChrome() {
+  const { slug } = useAdminScope();
+  const base = slug ? `/admin/loja/${slug}` : "/admin";
   const { soundOn, enableSound, disableSound } = useAdminOrderMonitor();
-  const link = ({ isActive }: { isActive: boolean }) =>
-    `rounded-lg px-3 py-1.5 text-sm transition ${
-      isActive ? "bg-ember text-white" : "text-mist hover:bg-coal hover:text-cream"
-    }`;
+  const items: AdminNavItem[] = [
+    { to: base, end: true, label: "Pedidos", icon: "orders", group: "Operação" },
+    { to: `${base}/dashboard`, label: "Dashboard", icon: "chart", group: "Operação" },
+    { to: `${base}/categorias`, label: "Categorias", icon: "layers", group: "Cardápio" },
+    { to: `${base}/produtos`, label: "Produtos", icon: "box", group: "Cardápio" },
+    { to: `${base}/disponibilidade`, label: "Disponibilidade", icon: "clock", group: "Cardápio" },
+    { to: `${base}/adicionais`, label: "Adicionais", icon: "tag", group: "Cardápio" },
+    { to: `${base}/descontos`, label: "Descontos", icon: "percent", group: "Cardápio" },
+    { to: `${base}/configuracoes`, label: "Configurações", icon: "settings", group: "Loja" },
+  ];
   return (
-    <div className="page-shell min-h-screen">
-      <header className="site-header">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <strong className="text-cream">
-            <span className="text-ember">●</span> Admin
-          </strong>
-          <nav className="flex flex-wrap items-center gap-2">
-            <NavLink to="/admin/dashboard" className={link}>
-              Dashboard
-            </NavLink>
-            <NavLink to="/admin" end className={link}>
-              Pedidos
-            </NavLink>
-            <NavLink to="/admin/categorias" className={link}>
-              Categorias
-            </NavLink>
-            <NavLink to="/admin/produtos" className={link}>
-              Cadastrar produtos
-            </NavLink>
-            <NavLink to="/admin/disponibilidade" className={link}>
-              Disponibilidade
-            </NavLink>
-            <NavLink to="/admin/adicionais" className={link}>
-              Adicionais
-            </NavLink>
-            <NavLink to="/admin/descontos" className={link}>
-              Descontos
-            </NavLink>
-            <NavLink to="/admin/configuracoes" className={link}>
-              Configurações
-            </NavLink>
-            <button
-              type="button"
-              className={`rounded-lg border px-3 py-1.5 text-sm ${
-                soundOn
-                  ? "border-gold/40 text-gold"
-                  : "border-white/10 text-cream/80 hover:border-gold/30 hover:text-cream"
-              }`}
-              onClick={() => {
-                if (soundOn) {
-                  disableSound();
-                } else {
-                  void enableSound();
-                }
-              }}
-            >
-              {soundOn ? "🔔 Som ativado" : "🔔 Ativar som"}
-            </button>
-            <button
-              className="rounded-lg px-3 py-1.5 text-sm text-cheese/90 hover:text-cheese"
-              onClick={() => {
-                setToken(null);
-                window.location.href = "/admin/login";
-              }}
-            >
-              Sair
-            </button>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8 text-cream">
-        <Outlet />
-      </main>
-    </div>
+    <AdminShell
+      brand="PedeAí Loja"
+      title="Painel do estabelecimento"
+      items={items}
+      actions={
+        <button
+          type="button"
+          className="admin-icon-btn"
+          aria-pressed={soundOn}
+          onClick={() => {
+            if (soundOn) {
+              disableSound();
+            } else {
+              void enableSound();
+            }
+          }}
+        >
+          {soundOn ? "Som ligado" : "Som"}
+        </button>
+      }
+    >
+      <Outlet />
+    </AdminShell>
   );
 }

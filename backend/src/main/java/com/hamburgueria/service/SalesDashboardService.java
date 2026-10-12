@@ -1,5 +1,6 @@
 package com.hamburgueria.service;
 
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.repository.OrderRepository;
 import com.hamburgueria.web.dto.SalesDtos;
 import java.math.BigDecimal;
@@ -39,6 +40,23 @@ public class SalesDashboardService {
                 topProducts(period));
     }
 
+    @Transactional(readOnly = true)
+    public SalesDtos.SalesDashboard dashboard(Store store, DateRange period) {
+        Long storeId = store.getId();
+        long totalOrders = orderRepository.countCompletedByStore(storeId, period.from(), period.to());
+        BigDecimal revenue = money(orderRepository.sumCompletedTotalsByStore(storeId, period.from(), period.to()));
+        BigDecimal received = money(orderRepository.sumReceivedTotalsByStore(storeId, period.from(), period.to()));
+        BigDecimal averageTicket = averageTicket(revenue, totalOrders);
+        return new SalesDtos.SalesDashboard(
+                period.from().toString(),
+                period.to().toString(),
+                totalOrders,
+                received,
+                averageTicket,
+                dailySales(storeId, period, totalOrders),
+                topProducts(storeId, period));
+    }
+
     static BigDecimal averageTicket(BigDecimal completedRevenue, long completedCount) {
         if (completedCount <= 0) {
             return ZERO;
@@ -61,9 +79,32 @@ public class SalesDashboardService {
         return days;
     }
 
+    private List<SalesDtos.DailySale> dailySales(Long storeId, DateRange period, long completedCount) {
+        if (completedCount <= 0) {
+            return List.of();
+        }
+        Map<LocalDate, BigDecimal> byDay = new LinkedHashMap<>();
+        for (Object[] row : orderRepository.dailyCompletedTotalsByStore(storeId, period.from(), period.to())) {
+            byDay.put((LocalDate) row[0], money(row[1]));
+        }
+        List<SalesDtos.DailySale> days = new ArrayList<>();
+        for (LocalDate day = period.from(); !day.isAfter(period.to()); day = day.plusDays(1)) {
+            days.add(new SalesDtos.DailySale(day.toString(), byDay.getOrDefault(day, ZERO)));
+        }
+        return days;
+    }
+
     private List<SalesDtos.ProductSold> topProducts(DateRange period) {
+        return productRows(orderRepository.topSoldProducts(period.from(), period.to()));
+    }
+
+    private List<SalesDtos.ProductSold> topProducts(Long storeId, DateRange period) {
+        return productRows(orderRepository.topSoldProductsByStore(storeId, period.from(), period.to()));
+    }
+
+    private static List<SalesDtos.ProductSold> productRows(List<Object[]> rows) {
         List<SalesDtos.ProductSold> products = new ArrayList<>();
-        for (Object[] row : orderRepository.topSoldProducts(period.from(), period.to())) {
+        for (Object[] row : rows) {
             products.add(new SalesDtos.ProductSold(String.valueOf(row[0]), ((Number) row[1]).longValue()));
         }
         return products;

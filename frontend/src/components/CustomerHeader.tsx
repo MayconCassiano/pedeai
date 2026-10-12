@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { loadCart } from "../cart";
 import { originFromRect, prefersReducedMotion } from "../cartMorph";
+import { useCustomerScope } from "../customerScope";
 import type { Store } from "../types";
 
 export default function CustomerHeader({
@@ -11,7 +12,10 @@ export default function CustomerHeader({
   store?: Store | null;
   shoppingLocked?: boolean;
 }) {
-  const count = loadCart().reduce((sum, item) => sum + item.quantity, 0);
+  const { slug, href } = useCustomerScope();
+  const home = href("/");
+  const checkout = href("/checkout");
+  const count = loadCart(slug).reduce((sum, item) => sum + item.quantity, 0);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -20,7 +24,7 @@ export default function CustomerHeader({
       event.preventDefault();
       return;
     }
-    if (location.pathname === "/checkout") {
+    if (location.pathname === checkout) {
       event.preventDefault();
       return;
     }
@@ -28,7 +32,7 @@ export default function CustomerHeader({
       return;
     }
     event.preventDefault();
-    navigate("/checkout", {
+    navigate(checkout, {
       state: { cartMorph: originFromRect(event.currentTarget.getBoundingClientRect()) },
     });
   }
@@ -36,10 +40,10 @@ export default function CustomerHeader({
   return (
     <header className="brand-header sticky top-0 z-20 backdrop-blur">
       <div className="mx-auto flex h-[8rem] max-w-6xl items-center justify-between gap-3 px-4 sm:h-[10rem]">
-        <Link to="/" className="tap-feedback min-w-0 shrink-0" aria-label="BURG TEST">
+        <Link to={home} className="tap-feedback min-w-0 shrink-0" aria-label="PedeAí">
           <img
             src="/assets/brand/logo.webp"
-            alt="BURG TEST"
+            alt="PedeAí"
             className="brand-logo"
             width={376}
             height={160}
@@ -47,7 +51,8 @@ export default function CustomerHeader({
         </Link>
         <nav className="flex items-center gap-2 sm:gap-3">
           <NavLink
-            to="/"
+            to={home}
+            end
             className={({ isActive }) =>
               `hidden rounded-full px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] sm:inline ${
                 isActive ? "text-gold" : "text-mist hover:text-cream"
@@ -57,7 +62,7 @@ export default function CustomerHeader({
             Cardápio
           </NavLink>
           <Link
-            to={shoppingLocked ? "/" : "/checkout"}
+            to={shoppingLocked ? home : checkout}
             onClick={openCheckout}
             aria-disabled={shoppingLocked}
             className={`header-cart tap-feedback relative grid h-[50px] w-[60px] place-items-center rounded-full ${

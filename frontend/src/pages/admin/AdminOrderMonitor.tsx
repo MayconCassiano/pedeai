@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import {
   NEW_ORDER_SOUND,
   ORDER_MONITOR_POLL_MS,
@@ -10,6 +10,7 @@ import { readOrderSoundEnabled, writeOrderSoundEnabled } from "../../orderSound"
 
 type AdminOrderMonitorValue = {
   orders: any[];
+  loaded: boolean;
   error: string;
   soundOn: boolean;
   refresh: () => Promise<void>;
@@ -20,7 +21,9 @@ type AdminOrderMonitorValue = {
 const AdminOrderMonitorContext = createContext<AdminOrderMonitorValue | null>(null);
 
 export function AdminOrderMonitorProvider({ children }: { children: ReactNode }) {
+  const adminApi = useAdminApi();
   const [orders, setOrders] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [soundOn, setSoundOn] = useState(() => readOrderSoundEnabled());
   const knownIds = useRef<Set<number> | null>(null);
@@ -68,7 +71,8 @@ export function AdminOrderMonitorProvider({ children }: { children: ReactNode })
     }
     setOrders(data);
     setError("");
-  }, []);
+    setLoaded(true);
+  }, [adminApi]);
 
   async function enableSound() {
     const audio = orderAudio();
@@ -98,12 +102,14 @@ export function AdminOrderMonitorProvider({ children }: { children: ReactNode })
     const timer = window.setInterval(() => {
       refresh().catch((e: unknown) => {
         if (!cancelled) {
+          setLoaded(true);
           setError(e instanceof Error ? e.message : "Não foi possível atualizar os pedidos");
         }
       });
     }, ORDER_MONITOR_POLL_MS);
     refresh().catch((e: unknown) => {
       if (!cancelled) {
+        setLoaded(true);
         setError(e instanceof Error ? e.message : "Não foi possível carregar os pedidos");
       }
     });
@@ -115,7 +121,7 @@ export function AdminOrderMonitorProvider({ children }: { children: ReactNode })
 
   return (
     <AdminOrderMonitorContext.Provider
-      value={{ orders, error, soundOn, refresh, enableSound, disableSound }}
+      value={{ orders, loaded, error, soundOn, refresh, enableSound, disableSound }}
     >
       {children}
     </AdminOrderMonitorContext.Provider>

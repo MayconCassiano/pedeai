@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { publicApi } from "./api";
+import { publicApiFor } from "./api";
 import type { CartItem, FulfillmentType, ServerOrderTotals } from "./types";
 
 export function previewOrderBody(items: CartItem[], fulfillment: FulfillmentType) {
@@ -18,7 +18,7 @@ export function previewFingerprint(items: CartItem[], fulfillment: FulfillmentTy
   return JSON.stringify(previewOrderBody(items, fulfillment));
 }
 
-export function useServerOrderTotals(items: CartItem[], fulfillment: FulfillmentType) {
+export function useServerOrderTotals(items: CartItem[], fulfillment: FulfillmentType, slug?: string) {
   const key = useMemo(() => previewFingerprint(items, fulfillment), [items, fulfillment]);
   const [resolved, setResolved] = useState<{ key: string; totals: ServerOrderTotals } | null>(null);
 
@@ -28,7 +28,7 @@ export function useServerOrderTotals(items: CartItem[], fulfillment: Fulfillment
       return;
     }
     let cancelled = false;
-    publicApi
+    publicApiFor(slug)
       .previewOrder(previewOrderBody(items, fulfillment))
       .then((response) => {
         if (!cancelled) {
@@ -43,7 +43,7 @@ export function useServerOrderTotals(items: CartItem[], fulfillment: Fulfillment
     return () => {
       cancelled = true;
     };
-  }, [key, items, fulfillment]);
+  }, [key, items, fulfillment, slug]);
 
   return resolved?.key === key ? resolved.totals : null;
 }

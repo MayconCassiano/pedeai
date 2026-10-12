@@ -4,6 +4,7 @@ import com.hamburgueria.domain.Category;
 import com.hamburgueria.domain.Extra;
 import com.hamburgueria.domain.Product;
 import com.hamburgueria.domain.ProductExtra;
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.repository.CategoryRepository;
 import com.hamburgueria.repository.ExtraRepository;
 import com.hamburgueria.repository.ProductExtraRepository;
@@ -30,6 +31,7 @@ public class PublicCatalogService {
     private final ProductExtraRepository productExtraRepository;
     private final DiscountService discountService;
     private final ImageStorageService imageStorageService;
+    private final StoreContext storeContext;
 
     public PublicCatalogService(
             CategoryRepository categoryRepository,
@@ -37,19 +39,27 @@ public class PublicCatalogService {
             ExtraRepository extraRepository,
             ProductExtraRepository productExtraRepository,
             DiscountService discountService,
-            ImageStorageService imageStorageService) {
+            ImageStorageService imageStorageService,
+            StoreContext storeContext) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.extraRepository = extraRepository;
         this.productExtraRepository = productExtraRepository;
         this.discountService = discountService;
         this.imageStorageService = imageStorageService;
+        this.storeContext = storeContext;
     }
 
     @Transactional(readOnly = true)
     public CatalogDtos.PublicCatalog catalog() {
+        return catalog(storeContext.requireLegacyStore());
+    }
+
+    @Transactional(readOnly = true)
+    public CatalogDtos.PublicCatalog catalog(Store store) {
         long started = System.nanoTime();
-        List<Category> categories = categoryRepository.findByActiveTrueOrderBySortOrderAscIdAsc();
+        Long storeId = store.getId();
+        List<Category> categories = categoryRepository.findByStore_IdAndActiveTrueOrderBySortOrderAscIdAsc(storeId);
         long afterCategories = System.nanoTime();
 
         List<Long> categoryIds = categories.stream().map(Category::getId).toList();
@@ -58,7 +68,7 @@ public class PublicCatalogService {
                 : productRepository.findByCategoryIdInOrderBySortOrderAscIdAsc(categoryIds);
         long afterProducts = System.nanoTime();
 
-        List<Extra> extras = extraRepository.findAllWithCategory();
+        List<Extra> extras = extraRepository.findAllWithCategoryByStoreId(storeId);
         long afterExtras = System.nanoTime();
 
         Map<Long, List<Extra>> linkedByProduct = loadLinkedExtras(products);
@@ -101,7 +111,7 @@ public class PublicCatalogService {
             categoryDtos.add(new CatalogDtos.PublicCategory(category.getId(), category.getName(), productDtos));
         }
 
-        List<CatalogDtos.PublicDiscount> discounts = discountService.currentPublic();
+        List<CatalogDtos.PublicDiscount> discounts = discountService.currentPublic(store);
         long finished = System.nanoTime();
         log.debug(
                 "public catalog timings categories={}ms products={}ms extras={}ms links={}ms discounts={}ms total={}ms products={}",

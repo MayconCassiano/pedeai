@@ -8,6 +8,9 @@ public interface RemoteImageStore {
 
     void upload(String objectPath, byte[] content, String contentType);
 
+    default void delete(String objectPath) {
+    }
+
     String publicUrl(String objectPath);
 
     default Optional<RemoteObject> download(String objectPath) {

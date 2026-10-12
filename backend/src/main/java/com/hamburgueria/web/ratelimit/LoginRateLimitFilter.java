@@ -42,8 +42,19 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !("POST".equalsIgnoreCase(request.getMethod())
-                && "/api/auth/login".equals(request.getRequestURI()));
+        return !isLoginPost(request) && !isInvitePost(request);
+    }
+
+    static boolean isLoginPost(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod()) && "/api/auth/login".equals(request.getRequestURI());
+    }
+
+    static boolean isInvitePost(HttpServletRequest request) {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        return "/api/public/invites/validate".equals(uri) || "/api/public/invites/accept".equals(uri);
     }
 
     @Override
@@ -59,14 +70,15 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         long windowStart = now - windowMs;
         prune(windowStart);
 
+        boolean invite = isInvitePost(cached);
         if (isLimited("ip:" + ip, now, windowStart)
-                || (!email.isEmpty() && isLimited("email:" + email, now, windowStart))) {
+                || (!invite && !email.isEmpty() && isLimited("email:" + email, now, windowStart))) {
             writeLimited(response);
             return;
         }
 
         record("ip:" + ip, now);
-        if (!email.isEmpty()) {
+        if (!invite && !email.isEmpty()) {
             record("email:" + email, now);
         }
         filterChain.doFilter(cached, response);

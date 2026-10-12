@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import PeriodFilter from "../../components/PeriodFilter";
 import { visibleTopProducts } from "../../historyClear";
 import { formatBRL } from "../../money";
@@ -12,6 +12,7 @@ function formatDay(iso: string) {
 }
 
 export default function AdminDashboard() {
+  const adminApi = useAdminApi();
   const today = useMemo(() => new Date(), []);
   const initial = resolvePeriod("today", today);
   const [preset, setPreset] = useState<PeriodPreset>("today");
@@ -61,7 +62,7 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [from, to]);
+  }, [adminApi, from, to]);
 
   const maxSale = Math.max(0, ...(data?.dailySales.map((day) => Number(day.amount)) ?? []));
   const products = data?.topProducts ?? [];
@@ -74,8 +75,8 @@ export default function AdminDashboard() {
         <p className="mt-2 text-sm muted">Indicadores apenas de pedidos concluídos no período.</p>
       </div>
 
-      {error && <p className="text-sm text-flame">{error}</p>}
-      {loading && !data && <p className="loading-pulse text-sm muted">Carregando indicadores…</p>}
+      {error && <p className="admin-alert admin-alert-error" role="alert">{error}</p>}
+      {loading && !data && <div className="grid gap-3 sm:grid-cols-3"><div className="admin-skeleton" /><div className="admin-skeleton" /><div className="admin-skeleton" /></div>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <article className="card-surface p-4">

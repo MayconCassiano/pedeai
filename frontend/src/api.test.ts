@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { adminApi, buildApiHeaders, publicApi, setToken } from "./api";
+import { adminApi, adminApiFor, buildApiHeaders, inviteApi, platformApi, publicApi, publicApiFor, setToken } from "./api";
 import { resolveCheckoutAttemptKey } from "./checkoutAttempt";
 
 function jsonResponse(body: unknown = { ok: true }, status = 200) {
@@ -80,10 +80,64 @@ describe("API request headers", () => {
     expect(lastHeaders().has("Authorization")).toBe(false);
   });
 
+  it("calls the store slug routes without sending a store id or admin JWT", async () => {
+    setToken("header.payload.signature");
+    const scoped = publicApiFor("joaoburger");
+    await scoped.catalog();
+    await scoped.store();
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/public\/stores\/joaoburger\/catalog$/);
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/public\/stores\/joaoburger\/store$/);
+    expect(lastHeaders().get("Authorization")).toBeNull();
+  });
+
   it("does not send Authorization on other public routes", async () => {
     setToken("header.payload.signature");
     await publicApi.catalog();
     expect(lastHeaders().get("Authorization")).toBeNull();
+  });
+
+  it("uses store admin routes for a selected slug and keeps the legacy admin client", async () => {
+    setToken("header.payload.signature");
+    await adminApiFor("joao").products();
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/admin\/stores\/joao\/products$/);
+    expect(lastHeaders().get("Authorization")).toBe("Bearer header.payload.signature");
+    await adminApi.products();
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/admin\/products$/);
+  });
+
+  it("does not send Authorization on public invite validate or accept", async () => {
+    setToken("header.payload.signature");
+    await inviteApi.validate("invite-token");
+    await inviteApi.accept("invite-token", "senhaForte1");
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/public\/invites\/validate$/);
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/public\/invites\/accept$/);
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization")).toBeNull();
+    expect(new Headers(fetchMock.mock.calls[1][1].headers).get("Authorization")).toBeNull();
+    expect(fetchMock.mock.calls[1][1]).toEqual(
+      expect.objectContaining({
+        body: JSON.stringify({ token: "invite-token", password: "senhaForte1" }),
+      })
+    );
+  });
+
+  it("sends Authorization Bearer JWT when creating a platform invite", async () => {
+    setToken("header.payload.signature");
+    await platformApi.createInvite(9, "loja@exemplo.com");
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/platform\/stores\/9\/invites$/);
+    expect(lastHeaders().get("Authorization")).toBe("Bearer header.payload.signature");
+    expect(fetchMock.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ email: "loja@exemplo.com" }),
+      })
+    );
+  });
+
+  it("sends Authorization Bearer JWT on platform requests", async () => {
+    setToken("header.payload.signature");
+    await platformApi.stores({ q: "joao" });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/platform\/stores\?/);
+    expect(lastHeaders().get("Authorization")).toBe("Bearer header.payload.signature");
   });
 
   it("sends Authorization Bearer JWT on authenticated admin requests", async () => {

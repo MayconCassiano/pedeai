@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import PeriodFilter from "../../components/PeriodFilter";
 import { canConfirmDelete, canDeleteHistory } from "../../historyClear";
 import { applyOrderFilters } from "../../orderFilters";
@@ -72,12 +72,12 @@ function downloadBlob(blob: Blob, filename: string) {
 function statusLabelClass(status: string): string {
   const tone = statusTone(status);
   if (tone === "red") {
-    return "rounded px-1.5 py-0.5 text-xs font-semibold bg-red-600/90 text-white";
+    return "admin-badge admin-badge-danger";
   }
   if (tone === "yellow") {
-    return "rounded px-1.5 py-0.5 text-xs font-semibold bg-amber-500/90 text-ink";
+    return "admin-badge admin-badge-warn";
   }
-  return "rounded px-1.5 py-0.5 text-xs font-semibold bg-emerald-600/90 text-white";
+  return "admin-badge admin-badge-ok";
 }
 
 function StatusProgress({
@@ -189,7 +189,8 @@ function StatusProgress({
 }
 
 export default function AdminOrders() {
-  const { orders, error: monitorError, refresh } = useAdminOrderMonitor();
+  const adminApi = useAdminApi();
+  const { orders, loaded, error: monitorError, refresh } = useAdminOrderMonitor();
   const [detail, setDetail] = useState<any | null>(null);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState(false);
@@ -372,7 +373,11 @@ export default function AdminOrders() {
     <div className="grid gap-6 lg:grid-cols-2">
       <div>
         <h1 className="section-title mb-4">Pedidos</h1>
-        {(error || monitorError) && <p className="mb-3 text-flame">{error || monitorError}</p>}
+        {(error || monitorError) && (
+          <p className="admin-alert admin-alert-error mb-3" role="alert">
+            {error || monitorError}
+          </p>
+        )}
         <div className="mb-4 grid gap-2 sm:grid-cols-2">
           <label className="text-xs text-mist">
             Período
@@ -457,11 +462,12 @@ export default function AdminOrders() {
         )}
         <div className="card-surface mb-4 space-y-3 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-cream">Limpar histórico</h2>
+            <h2 className="text-sm font-semibold text-cream">Exclusão de histórico</h2>
             <button type="button" className="btn-secondary text-xs" disabled={clearBusy} onClick={() => void previewClear()}>
-              Limpar histórico
+              Consultar período
             </button>
           </div>
+          <p className="text-sm muted">A consulta não exclui pedidos. A exclusão só ocorre depois da confirmação.</p>
           <PeriodFilter
             preset={clearPreset}
             from={clearFrom}
@@ -508,7 +514,7 @@ export default function AdminOrders() {
                 xlsxGenerated,
                 confirmed,
               }) && (
-                <button type="button" className="btn-primary text-xs" disabled={clearBusy} onClick={() => void confirmClear()}>
+                <button type="button" className="admin-btn-danger text-xs" disabled={clearBusy} onClick={() => void confirmClear()}>
                   Excluir pedidos
                 </button>
               )}
@@ -535,23 +541,25 @@ export default function AdminOrders() {
                   {o.orderDate} · {o.publicCode}
                 </span>
                 <span className="muted"> · </span>
-                <span className={statusLabelClass(o.status)}>{o.status}</span>
-                {o.paymentPaid && <span className="ml-2 rounded px-1.5 py-0.5 text-xs font-semibold bg-emerald-600/90 text-white">PAGO</span>}
+                <span className={statusLabelClass(o.status)}>{STEP_LABELS[o.status as Status] ?? o.status}</span>
+                {o.paymentPaid && <span className="admin-badge admin-badge-ok ml-2">Pago</span>}
                 <span className="muted"> · {o.customerName}</span>
               </button>
             </li>
           ))}
         </ul>
+        {!loaded && orders.length === 0 && <div className="admin-skeleton" aria-hidden />}
+        {loaded && visibleOrders.length === 0 && (
+          <p className="admin-empty">
+            {orders.length === 0 ? "Nenhum pedido no momento." : "Nenhum pedido com esses filtros."}
+          </p>
+        )}
         {detailDock > 0 && <div className="lg:hidden" style={{ height: detailDock }} aria-hidden />}
       </div>
       {detail && (
         <div
           ref={detailRef}
-          className={`card-surface p-6 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-t max-lg:border-white/15 max-lg:bg-[#141414] max-lg:pt-0 max-lg:shadow-[0_-12px_28px_rgba(0,0,0,0.5)] max-lg:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-lg:transition-transform max-lg:duration-300 max-lg:ease-out ${
-            summaryOpen
-              ? "max-lg:max-h-[min(58vh,32rem)] max-lg:translate-y-0 max-lg:overflow-x-hidden max-lg:overflow-y-auto"
-              : "max-lg:max-h-none max-lg:translate-y-[calc(100%-3rem-max(1.5rem,env(safe-area-inset-bottom,0px)))] max-lg:overflow-hidden"
-          }`}
+          className={`admin-order-sheet card-surface p-6${summaryOpen ? " is-open" : ""}`}
         >
           <div
             data-summary-tab
@@ -563,7 +571,7 @@ export default function AdminOrders() {
                 <button
                   type="button"
                   aria-label="Fechar resumo"
-                  className="grid h-8 w-8 place-items-center rounded-lg text-lg leading-none text-mist transition hover:bg-white/5 hover:text-cream"
+                  className="grid h-11 w-11 place-items-center rounded-lg text-lg leading-none text-mist transition hover:bg-white/5 hover:text-cream"
                   onClick={() => setSummaryOpen(false)}
                 >
                   ×
@@ -586,10 +594,8 @@ export default function AdminOrders() {
             {detail.customerName} · {detail.customerPhone}
           </p>
           <p className="mt-1 text-sm text-cream/85">
-            Status atual: <span className={statusLabelClass(detail.status)}>{detail.status}</span>
-            {detail.paymentPaid && (
-              <span className="ml-2 rounded px-1.5 py-0.5 text-xs font-semibold bg-emerald-600/90 text-white">PAGO</span>
-            )}
+            Status atual: <span className={statusLabelClass(detail.status)}>{STEP_LABELS[detail.status as Status] ?? detail.status}</span>
+            {detail.paymentPaid && <span className="admin-badge admin-badge-ok ml-2">Pago</span>}
             <span className="muted"> · {detail.fulfillmentType}</span>
           </p>
           <p className="text-sm text-cream/85">Intenção de pagamento: {detail.paymentMethod}</p>
@@ -647,7 +653,7 @@ export default function AdminOrders() {
                 <button
                   type="button"
                   disabled={updating}
-                  className="text-xs font-semibold text-red-300/80 underline-offset-4 transition hover:text-red-200 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                  className="text-flame disabled:cursor-not-allowed disabled:opacity-60"
                   onClick={() => changeStatus("CANCELADO")}
                 >
                   Cancelar pedido
@@ -659,11 +665,8 @@ export default function AdminOrders() {
             <button
               type="button"
               disabled={updatingPayment}
-              className={
-                detail.paymentPaid
-                  ? "rounded-lg border border-emerald-300 bg-emerald-600 px-2 py-1 text-xs font-semibold text-white ring-2 ring-emerald-200/50 disabled:cursor-not-allowed disabled:opacity-60"
-                  : "rounded-lg border border-emerald-500/50 bg-emerald-950/70 px-2 py-1 text-xs font-semibold text-emerald-100 hover:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-60"
-              }
+              className="admin-btn-success disabled:cursor-not-allowed disabled:opacity-60"
+              aria-pressed={detail.paymentPaid}
               onClick={() => changePayment(!detail.paymentPaid)}
             >
               {detail.paymentPaid ? "PAGO" : "Marcar como PAGO"}

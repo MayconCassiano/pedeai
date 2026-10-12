@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 
 type ProductRow = {
   id: number;
@@ -8,6 +8,7 @@ type ProductRow = {
 };
 
 export default function AdminAvailability() {
+  const adminApi = useAdminApi();
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [error, setError] = useState("");
 
@@ -18,7 +19,7 @@ export default function AdminAvailability() {
 
   useEffect(() => {
     refresh().catch((e) => setError(e instanceof Error ? e.message : "Não foi possível carregar os produtos"));
-  }, []);
+  }, [adminApi]);
 
   async function toggle(product: ProductRow) {
     setError("");
@@ -36,12 +37,12 @@ export default function AdminAvailability() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold text-cream">Disponibilidade</h1>
+      <h1 className="section-title">Disponibilidade</h1>
       <p className="text-sm muted">Marcado significa disponível no cardápio. Desmarcado fica esgotado.</p>
-      {error && <p className="text-sm text-flame">{error}</p>}
+      {error && <p className="admin-alert admin-alert-error" role="alert">{error}</p>}
       <ul className="space-y-3">
         {products.map((product) => (
-          <li key={product.id} className="card-surface flex items-center justify-between gap-3 p-3">
+          <li key={product.id} className="card-surface flex flex-wrap items-center justify-between gap-3 p-3">
             <span className="font-medium text-cream">{product.name}</span>
             <label className="inline-flex items-center gap-2 text-sm text-cream/90">
               <input

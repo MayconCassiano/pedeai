@@ -32,8 +32,15 @@ public class OrderRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !("POST".equalsIgnoreCase(request.getMethod())
-                && "/api/public/orders".equals(request.getRequestURI()));
+        return !isPublicOrderPost(request);
+    }
+
+    static boolean isPublicOrderPost(HttpServletRequest request) {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        return "/api/public/orders".equals(uri) || uri.matches("/api/public/stores/[^/]+/orders");
     }
 
     @Override

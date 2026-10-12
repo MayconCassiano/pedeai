@@ -1,6 +1,7 @@
 package com.hamburgueria.service;
 
 import com.hamburgueria.domain.Order;
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.repository.OrderIdempotencyRepository;
 import com.hamburgueria.repository.OrderRepository;
 import com.hamburgueria.web.ApiException;
@@ -32,22 +33,37 @@ public class SalesHistoryService {
 
     @Transactional(readOnly = true)
     public SalesDtos.HistoryPreview preview(DateRange period) {
+        return preview(null, period);
+    }
+
+    @Transactional(readOnly = true)
+    public SalesDtos.HistoryPreview preview(Store store, DateRange period) {
         return new SalesDtos.HistoryPreview(
-                period.from().toString(), period.to().toString(), deletableOrders(period).size());
+                period.from().toString(), period.to().toString(), deletableOrders(store, period).size());
     }
 
     @Transactional(readOnly = true)
     public byte[] export(DateRange period) {
-        return writeReport(period, loadDeletableWithLines(period));
+        return export(null, period);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] export(Store store, DateRange period) {
+        return writeReport(store, period, loadDeletableWithLines(store, period));
     }
 
     @Transactional
     public SalesDtos.HistoryDeleted clear(DateRange period, boolean confirm) {
+        return clear(null, period, confirm);
+    }
+
+    @Transactional
+    public SalesDtos.HistoryDeleted clear(Store store, DateRange period, boolean confirm) {
         if (!confirm) {
             throw new ApiException(400, "Confirme a exclusão do histórico");
         }
-        List<Order> orders = loadDeletableWithLines(period);
-        writeReport(period, orders);
+        List<Order> orders = loadDeletableWithLines(store, period);
+        writeReport(store, period, orders);
         if (!orders.isEmpty()) {
             List<Long> ids = orders.stream().map(Order::getId).toList();
             orderIdempotencyRepository.deleteByOrderIds(ids);
@@ -57,8 +73,10 @@ public class SalesHistoryService {
         return new SalesDtos.HistoryDeleted(orders.size());
     }
 
-    private byte[] writeReport(DateRange period, List<Order> orders) {
-        SalesDtos.SalesDashboard dashboard = salesDashboardService.dashboard(period);
+    private byte[] writeReport(Store store, DateRange period, List<Order> orders) {
+        SalesDtos.SalesDashboard dashboard = store == null
+                ? salesDashboardService.dashboard(period)
+                : salesDashboardService.dashboard(store, period);
         try {
             return reportWriter.write(new OrderReportWriter.Report(
                     period,
@@ -74,17 +92,23 @@ public class SalesHistoryService {
         }
     }
 
-    private List<Order> deletableOrders(DateRange period) {
-        return orderRepository.findDeletableByPeriod(period.from(), period.to());
+    private List<Order> deletableOrders(Store store, DateRange period) {
+        if (store == null) {
+            return orderRepository.findDeletableByPeriod(period.from(), period.to());
+        }
+        return orderRepository.findDeletableByStoreAndPeriod(store.getId(), period.from(), period.to());
     }
 
-    private List<Order> loadDeletableWithLines(DateRange period) {
-        List<Order> headers = deletableOrders(period);
+    private List<Order> loadDeletableWithLines(Store store, DateRange period) {
+        List<Order> headers = deletableOrders(store, period);
         if (headers.isEmpty()) {
             return List.of();
         }
         List<Long> ids = headers.stream().map(Order::getId).toList();
         List<Order> loaded = new ArrayList<>(orderRepository.findWithLinesByIdIn(ids));
+        if (store != null) {
+            loaded.removeIf(order -> order.getStore() == null || !store.getId().equals(order.getStore().getId()));
+        }
         loaded.sort(Comparator.comparing(Order::getOrderDate).thenComparing(Order::getPublicCode));
         loaded.forEach(order -> order.getItems().forEach(item -> item.getExtras().size()));
         return loaded;

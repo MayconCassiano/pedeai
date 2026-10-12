@@ -93,6 +93,15 @@ public class PublicController {
                 orderService.getByPublicCodeAndDate(OrderService.parseOrderDate(orderDate), code));
     }
 
+    @GetMapping("/images/stores/{storeId}/products/{filename}")
+    public ResponseEntity<byte[]> storeImage(@PathVariable long storeId, @PathVariable String filename) {
+        PublicImage image = imageStorageService.loadStoreProduct(storeId, filename);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, image.contentType())
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+                .body(image.bytes());
+    }
+
     @GetMapping("/images/{filename}")
     public ResponseEntity<byte[]> image(@PathVariable String filename) {
         PublicImage image = imageStorageService.loadPublic(filename);

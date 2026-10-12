@@ -131,6 +131,35 @@ public class SupabaseRemoteImageStore implements RemoteImageStore {
     }
 
     @Override
+    public void delete(String objectPath) {
+        if (!enabled() || objectPath == null || objectPath.isBlank()) {
+            return;
+        }
+        String endpoint = supabaseUrl + "/storage/v1/object/" + bucket + "/" + objectPath;
+        try {
+            restClient.delete()
+                    .uri(URI.create(endpoint))
+                    .header("Authorization", "Bearer " + serviceRoleKey)
+                    .header("apikey", serviceRoleKey)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Supabase storage delete succeeded objectPath={}", objectPath);
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                return;
+            }
+            log.warn(
+                    "Supabase storage delete failed objectPath={} status={}",
+                    objectPath,
+                    ex.getStatusCode().value());
+            throw new ApiException(502, "Falha ao remover imagem do armazenamento");
+        } catch (RestClientException | IllegalArgumentException ex) {
+            log.warn("Supabase storage delete failed objectPath={}", objectPath);
+            throw new ApiException(502, "Falha ao remover imagem do armazenamento");
+        }
+    }
+
+    @Override
     public String publicUrl(String objectPath) {
         return supabaseUrl + "/storage/v1/object/public/" + bucket + "/" + objectPath;
     }

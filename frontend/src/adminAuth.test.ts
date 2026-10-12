@@ -32,6 +32,10 @@ describe("admin 401 logout", () => {
       clearToken: false,
       redirectToLogin: false,
     });
+    expect(adminUnauthorizedAction(401, "/api/platform/stores", "/admin/plataforma")).toEqual({
+      clearToken: true,
+      redirectToLogin: true,
+    });
   });
 
   it("uses generic login messages", () => {

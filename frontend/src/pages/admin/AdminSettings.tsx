@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
-import { adminApi, setToken } from "../../api";
+import { setToken } from "../../api";
+import { useAdminApi, useAdminScope } from "../../adminScope";
 import { validateEmailChange, validatePasswordChange } from "../../adminAccount";
 import { writeAdminNotice } from "../../adminAuth";
 import { isValidBrazilWhatsApp, normalizeBrazilWhatsApp } from "../../whatsappE164";
@@ -10,6 +11,7 @@ import {
   storeOpenFeedback,
   withStoreOpen,
 } from "../../storeOpen";
+import { CatalogLinkPanel } from "../../components/StoreLinks";
 
 function logoutAfterCredentialChange(notice: string) {
   writeAdminNotice(notice);
@@ -18,6 +20,8 @@ function logoutAfterCredentialChange(notice: string) {
 }
 
 export default function AdminSettings() {
+  const adminApi = useAdminApi();
+  const { slug } = useAdminScope();
   const [form, setForm] = useState<any>(null);
   const [ok, setOk] = useState("");
   const [error, setError] = useState("");
@@ -43,11 +47,14 @@ export default function AdminSettings() {
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Não foi possível carregar as configurações");
       });
+    if (slug) {
+      return;
+    }
     adminApi.account().then((r) => {
       setAccountEmail(r.data.email);
       setEmailForm((current) => ({ ...current, email: r.data.email }));
     });
-  }, []);
+  }, [adminApi, slug]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -153,7 +160,7 @@ export default function AdminSettings() {
         <p className="text-sm muted">
           Controle manual. A loja {storeOpen ? "está aceitando pedidos" : "não está aceitando pedidos"}.
         </p>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-4">
           <p className="font-semibold uppercase tracking-[0.12em] text-cream">
             {storeOpen ? "LOJA ABERTA" : "LOJA FECHADA"}
           </p>
@@ -161,26 +168,25 @@ export default function AdminSettings() {
             type="button"
             role="switch"
             aria-checked={storeOpen}
+            aria-label={storeOpen ? "Loja aberta" : "Loja fechada"}
             disabled={savingOpen}
             onClick={() => void onToggleOpen()}
-            className={`relative h-8 w-14 rounded-full border transition ${
-              storeOpen ? "border-gold/50 bg-ember" : "border-white/15 bg-[#2a2a2a]"
-            } ${savingOpen ? "cursor-wait opacity-70" : ""}`}
+            className="admin-switch"
           >
-            <span
-              className={`absolute top-0.5 h-6 w-6 rounded-full bg-cream transition ${
-                storeOpen ? "left-7" : "left-0.5"
-              }`}
-            />
+            <span className="admin-switch-thumb" />
           </button>
         </div>
         {savingOpen && <p className="text-sm muted">Salvando...</p>}
-        {openFeedback && !savingOpen && <p className="text-cheese">{openFeedback}</p>}
-        {openError && <p className="text-sm text-flame">{openError}</p>}
+        {openFeedback && !savingOpen && <p className="admin-alert admin-alert-ok" role="status">{openFeedback}</p>}
+        {openError && <p className="admin-alert admin-alert-error" role="alert">{openError}</p>}
       </section>
+      {slug && <CatalogLinkPanel slug={slug} open={storeOpen} />}
       <form onSubmit={onSubmit} className="card-surface max-w-xl space-y-3 p-6">
         <h1 className="section-title">Configurações</h1>
-        <input className="field-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <label className="block space-y-1 text-sm text-cream/90">
+          Nome da loja
+          <input className="field-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </label>
         <label className="block space-y-1 text-sm text-cream/90">
           WhatsApp
           <input
@@ -238,10 +244,12 @@ export default function AdminSettings() {
             placeholder="Ex.: Ter–Dom 18h–23h"
           />
         </label>
-        {error && <p className="text-sm text-flame">{error}</p>}
-        {ok && <p className="text-cheese">{ok}</p>}
+        {error && <p className="admin-alert admin-alert-error" role="alert">{error}</p>}
+        {ok && <p className="admin-alert admin-alert-ok" role="status">{ok}</p>}
         <button className="btn-primary">Salvar</button>
       </form>
+      {!slug && (
+      <>
       <form onSubmit={onChangeEmail} className="card-surface max-w-xl space-y-3 p-6">
         <h2 className="section-title text-lg">Segurança</h2>
         <p className="text-sm muted">Altere o e-mail de acesso. A senha atual é obrigatória.</p>
@@ -265,7 +273,7 @@ export default function AdminSettings() {
             onChange={(e) => setEmailForm({ ...emailForm, currentPassword: e.target.value })}
           />
         </label>
-        {emailError && <p className="text-sm text-flame">{emailError}</p>}
+        {emailError && <p className="admin-alert admin-alert-error" role="alert">{emailError}</p>}
         <button className="btn-primary" disabled={savingEmail}>
           {savingEmail ? "Salvando..." : "Atualizar e-mail"}
         </button>
@@ -302,11 +310,13 @@ export default function AdminSettings() {
             onChange={(e) => setPasswordForm({ ...passwordForm, confirmation: e.target.value })}
           />
         </label>
-        {passwordError && <p className="text-sm text-flame">{passwordError}</p>}
+        {passwordError && <p className="admin-alert admin-alert-error" role="alert">{passwordError}</p>}
         <button className="btn-primary" disabled={savingPassword}>
           {savingPassword ? "Salvando..." : "Atualizar senha"}
         </button>
       </form>
+      </>
+      )}
     </div>
   );
 }

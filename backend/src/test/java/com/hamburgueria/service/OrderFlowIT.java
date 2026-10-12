@@ -11,7 +11,9 @@ import com.hamburgueria.domain.OrderItem;
 import com.hamburgueria.domain.OrderStatus;
 import com.hamburgueria.domain.PaymentMethod;
 import com.hamburgueria.domain.Product;
+import com.hamburgueria.domain.Store;
 import com.hamburgueria.repository.OrderDailySequenceRepository;
+import com.hamburgueria.repository.StoreRepository;
 import com.hamburgueria.repository.OrderIdempotencyRepository;
 import com.hamburgueria.repository.OrderRepository;
 import com.hamburgueria.repository.ProductRepository;
@@ -97,6 +99,9 @@ class OrderFlowIT {
 
     @Autowired
     OrderDailySequenceRepository sequenceRepository;
+
+    @Autowired
+    StoreRepository storeRepository;
 
     @Autowired
     AdjustableClock clock;
@@ -333,7 +338,7 @@ class OrderFlowIT {
         req.getItems().getFirst().setExtras(List.of(eq));
         assertThatThrownBy(() -> orderService.createFromPublicRequest(key, req))
                 .isInstanceOf(ApiException.class);
-        assertThat(idempotencyRepository.findById(key)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(key)).isEmpty();
         PublicCreateOrderRequest ok = pickup(product.getId(), 1);
         PublicOrderResponse created = orderService.createFromPublicRequest(key, ok);
         assertThat(created.getOrderCode()).isNotBlank();
@@ -435,7 +440,7 @@ class OrderFlowIT {
         assertThatThrownBy(() -> orderService.createFromPublicRequest(key, pickup(product.getId(), 1)))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("mínimo");
-        assertThat(idempotencyRepository.findById(key)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(key)).isEmpty();
     }
 
     @Test
@@ -563,7 +568,9 @@ class OrderFlowIT {
     @Test
     void dailySequenceOverflowDoesNotCreateFiveDigitCode() {
         clock.fix(ZonedDateTime.of(LocalDate.of(2097, 7, 7), LocalTime.NOON, zoneId).toInstant());
+        Store store = storeRepository.findByLegacyTrue().orElseThrow();
         OrderDailySequence sequence = new OrderDailySequence();
+        sequence.setStore(store);
         sequence.setOrderDate(LocalDate.of(2097, 7, 7));
         sequence.setLastNumber(9999);
         sequenceRepository.save(sequence);
@@ -573,7 +580,7 @@ class OrderFlowIT {
                 .isInstanceOf(ApiException.class);
         assertThat(orderRepository.findByPublicCodeAndOrderDate("10000", LocalDate.of(2097, 7, 7))).isEmpty();
         assertThat(orderRepository.findByPublicCodeAndOrderDate("09999", LocalDate.of(2097, 7, 7))).isEmpty();
-        assertThat(idempotencyRepository.findById(key)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(key)).isEmpty();
     }
 
     @Test
@@ -769,7 +776,7 @@ class OrderFlowIT {
                 .isInstanceOf(ApiException.class)
                 .hasMessage("🍔 ZeroStock: estoque esgotado.");
         assertThat(orderRepository.count()).isEqualTo(ordersBefore);
-        assertThat(idempotencyRepository.findById(zeroKey)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(zeroKey)).isEmpty();
 
         Product one = unavailable("OneUnit", "10.00");
         assertThatThrownBy(() -> orderService.createFromPublicRequest(
@@ -856,7 +863,7 @@ class OrderFlowIT {
                                 + "🍔 burg1: estoque esgotado.\n"
                                 + "🍔 burg3: estoque esgotado.");
         assertThat(orderRepository.count()).isEqualTo(ordersBefore);
-        assertThat(idempotencyRepository.findById(multiKey)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(multiKey)).isEmpty();
     }
 
     @Test
@@ -941,7 +948,7 @@ class OrderFlowIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(publicOrderJson(line(untracked.getId(), 4))))
                 .andExpect(status().isOk());
-        assertThat(idempotencyRepository.findById(key)).isPresent();
+        assertThat(idempotencyRepository.findByIdempotencyKey(key)).isPresent();
     }
 
     @Test
@@ -975,7 +982,7 @@ class OrderFlowIT {
         assertThatThrownBy(() -> orderService.createFromPublicRequest(letterKey, letters))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Telefone inválido");
-        assertThat(idempotencyRepository.findById(letterKey)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(letterKey)).isEmpty();
 
         mockMvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/public/orders")
@@ -1062,7 +1069,7 @@ class OrderFlowIT {
         assertThatThrownBy(() -> orderService.createFromPublicRequest(tightKey, pickup(tight.getId(), 2)))
                 .isInstanceOf(ApiException.class)
                 .hasMessage("🍔 Tight: estoque esgotado.");
-        assertThat(idempotencyRepository.findById(tightKey)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(tightKey)).isEmpty();
 
         Product enough = stockProduct("Enough", "8.00", 5);
         Product scarce = unavailable("Scarce", "8.00");
@@ -1070,7 +1077,7 @@ class OrderFlowIT {
         assertThatThrownBy(() -> orderService.createFromPublicRequest(mixedKey, pickupTwo(enough.getId(), scarce.getId())))
                 .isInstanceOf(ApiException.class)
                 .hasMessage("🍔 Scarce: estoque esgotado.");
-        assertThat(idempotencyRepository.findById(mixedKey)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(mixedKey)).isEmpty();
     }
 
     @Test
@@ -1099,7 +1106,7 @@ class OrderFlowIT {
         String overflowKey = UUID.randomUUID().toString();
         PublicOrderResponse overflow = orderService.createFromPublicRequest(overflowKey, pickup(product.getId(), 1));
         assertThat(overflow.getOrderCode()).isNotBlank();
-        assertThat(idempotencyRepository.findById(overflowKey)).isPresent();
+        assertThat(idempotencyRepository.findByIdempotencyKey(overflowKey)).isPresent();
 
         orderService.updateStatus(a.getId(), OrderStatus.EM_PREPARO);
 
@@ -1334,7 +1341,7 @@ class OrderFlowIT {
 
         orderCleanupService.purgeExpiredOrders();
         assertThat(orderRepository.findById(expired.getId())).isEmpty();
-        assertThat(idempotencyRepository.findById(key)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(key)).isEmpty();
         assertThat(countRows("order_items", "id", itemId)).isZero();
         assertThat(countRows("order_item_extras", "order_item_id", itemId)).isZero();
         assertThat(orderRepository.findById(keep.getId())).isPresent();
@@ -1429,7 +1436,7 @@ class OrderFlowIT {
                 .andExpect(jsonPath("$.message").value(expectedMessage))
                 .andExpect(jsonPath("$.details").isArray());
         assertThat(orderRepository.count()).isEqualTo(ordersBefore);
-        assertThat(idempotencyRepository.findById(key)).isEmpty();
+        assertThat(idempotencyRepository.findByIdempotencyKey(key)).isEmpty();
         for (Product product : products) {
             assertThat(productRepository.findById(product.getId())).isPresent();
         }

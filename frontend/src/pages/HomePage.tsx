@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { publicApi } from "../api";
+import { useCustomerScope } from "../customerScope";
 import ProductImage from "../components/ProductImage";
 import StoreStatusBadge from "../components/StoreStatusBadge";
 import { productImageSrc } from "../productImage";
@@ -33,13 +33,18 @@ function money(v: number) {
 }
 
 export default function HomePage() {
+  const { slug, href, api } = useCustomerScope();
   const [store, setStore] = useState<Store | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState("");
   const [categoryId, setCategoryId] = useState<number | "all">("all");
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [addedFlash, setAddedFlash] = useState("");
-  const [cartItems, setCartItems] = useState<CartItem[]>(() => loadCart());
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => loadCart(slug));
+
+  useEffect(() => {
+    setCartItems(loadCart(slug));
+  }, [slug]);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +53,7 @@ export default function HomePage() {
       let lastError: unknown;
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
-          const [s, c] = await Promise.all([publicApi.store(), publicApi.catalog()]);
+          const [s, c] = await Promise.all([api.store(), api.catalog()]);
           if (!cancelled) {
             setStore(s.data);
             setCatalog(c.data);
@@ -73,11 +78,11 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [api, slug]);
 
-  usePublicStoreRefresh(setStore, Boolean(store));
+  usePublicStoreRefresh(setStore, Boolean(store), slug);
 
-  const serverTotals = useServerOrderTotals(cartItems, "PICKUP");
+  const serverTotals = useServerOrderTotals(cartItems, "PICKUP", slug);
   const localCart = buildOrderPreview(cartItems, store, "PICKUP", catalog);
   const livePreview = mergeOrderPreview(localCart, serverTotals);
   const discounts = catalog?.discounts ?? [];
@@ -121,7 +126,7 @@ export default function HomePage() {
     if (!canAddProductToCart(product, store)) {
       return;
     }
-    const items = loadCart();
+    const items = loadCart(slug);
     const item: CartItem = {
       key: crypto.randomUUID(),
       productId: product.id,
@@ -137,7 +142,7 @@ export default function HomePage() {
       })),
     };
     items.push(item);
-    saveCart(items);
+    saveCart(items, slug);
     setCartItems(items);
     setActiveProduct(null);
     setAddedFlash(product.name);
@@ -240,7 +245,7 @@ export default function HomePage() {
             <p className="min-w-0 text-sm font-medium text-cream">
               {addedFlash} adicionado ao pedido.
             </p>
-            <Link to="/checkout" className="shrink-0 text-xs font-semibold uppercase tracking-[0.12em] text-gold">
+            <Link to={href("/checkout")} className="shrink-0 text-xs font-semibold uppercase tracking-[0.12em] text-gold">
               Ver pedido
             </Link>
           </div>
@@ -320,7 +325,7 @@ export default function HomePage() {
               </div>
             </dl>
             {shoppingOpen ? (
-              <Link to="/checkout" className="btn-primary min-h-11 shrink-0 !px-4 !py-2 text-sm">
+              <Link to={href("/checkout")} className="btn-primary min-h-11 shrink-0 !px-4 !py-2 text-sm">
                 Ver pedido
               </Link>
             ) : (

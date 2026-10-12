@@ -168,4 +168,27 @@ class ImageStorageServiceTest {
                 .isEqualTo("https://proj.supabase.co/storage/v1/object/public/product-images/products/abc.webp");
         assertThat(service.toPublicUrl("legacy-uuid.png")).isEqualTo("/api/public/images/legacy-uuid.png");
     }
+
+    @Test
+    void storeForStoreKeepsUploadsInsideThatStoreAndLeavesLegacyFilesAlone() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "../outra.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        String legacy = service.store(new MockMultipartFile("file", "velha.jpg", "image/jpeg", new byte[] {4, 5}));
+        String stored = service.storeForStore(42, file);
+
+        assertThat(stored).startsWith("stores/42/products/").endsWith(".jpg");
+        assertThat(stored).doesNotContain("outra").doesNotContain("..");
+        assertThat(Files.readAllBytes(tempDir.resolve(stored))).containsExactly(1, 2, 3);
+        assertThat(service.toPublicUrl(stored)).isEqualTo("/api/public/images/" + stored);
+        assertThat(service.loadStoreProduct(42, stored.substring("stores/42/products/".length())).bytes())
+                .containsExactly(1, 2, 3);
+        assertThat(service.loadPublic(legacy).bytes()).containsExactly(4, 5);
+        assertThat(service.deleteIfOwned(7, stored)).isFalse();
+        assertThat(service.deleteIfOwned(42, legacy)).isFalse();
+        assertThat(service.deleteIfOwned(42, "products/abc.jpg")).isFalse();
+        assertThat(Files.exists(tempDir.resolve(stored))).isTrue();
+        assertThat(Files.exists(tempDir.resolve(legacy))).isTrue();
+        assertThat(service.deleteIfOwned(42, stored)).isTrue();
+        assertThat(Files.exists(tempDir.resolve(stored))).isFalse();
+        assertThat(Files.exists(tempDir.resolve(legacy))).isTrue();
+    }
 }

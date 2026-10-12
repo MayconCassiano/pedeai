@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import { extraCategoryId } from "../../extraCategory";
 
 const emptyForm = {
@@ -42,6 +42,7 @@ function digitsToCents(raw: string): number {
 }
 
 export default function AdminExtras() {
+  const adminApi = useAdminApi();
   const [rows, setRows] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -59,7 +60,7 @@ export default function AdminExtras() {
   }
   useEffect(() => {
     refresh();
-  }, []);
+  }, [adminApi]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -91,7 +92,7 @@ export default function AdminExtras() {
   return (
     <div>
       <h1 className="section-title mb-4">Adicionais</h1>
-      {error && <p className="mb-3 text-sm text-flame">{error}</p>}
+      {error && <p className="admin-alert admin-alert-error mb-3" role="alert">{error}</p>}
       <form onSubmit={onSubmit} className="mb-6 flex flex-wrap items-end gap-3">
         <div className="w-full max-w-xs">
           <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="extra-name">
@@ -105,7 +106,7 @@ export default function AdminExtras() {
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
         </div>
-        <div className="w-[12rem]">
+        <div className="w-full max-w-[12rem]">
           <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="extra-price">
             Valor em reais (R$)
           </label>
@@ -147,7 +148,7 @@ export default function AdminExtras() {
       </form>
       <ul className="space-y-2">
         {rows.map((e) => (
-          <li key={e.id} className="card-surface flex justify-between p-3">
+          <li key={e.id} className="card-surface flex flex-wrap items-center justify-between gap-3 p-3">
             <span>
               {e.name} · {formatBrl(e.price)}
               {e.category?.name ? ` · ${e.category.name}` : ""}

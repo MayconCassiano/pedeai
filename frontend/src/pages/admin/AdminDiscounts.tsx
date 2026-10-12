@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { adminApi } from "../../api";
+import { useAdminApi } from "../../adminScope";
 import {
   discountSaveBody,
   linkedCategoryId,
@@ -38,6 +38,7 @@ function scopeLabel(scope: DiscountScope) {
 }
 
 export default function AdminDiscounts() {
+  const adminApi = useAdminApi();
   const [rows, setRows] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -62,7 +63,7 @@ export default function AdminDiscounts() {
 
   useEffect(() => {
     refresh().catch((e) => setError(e instanceof Error ? e.message : "Não foi possível carregar os descontos"));
-  }, []);
+  }, [adminApi]);
 
   function resetForm() {
     setForm({ ...emptyForm, startsOn: todayIso() });
@@ -128,7 +129,7 @@ export default function AdminDiscounts() {
       <p className="mb-4 text-sm muted">
         Apenas um desconto é aplicado por pedido: o de maior economia. Em empate, vale o mais antigo.
       </p>
-      {error && <p className="mb-3 text-sm text-flame">{error}</p>}
+      {error && <p className="admin-alert admin-alert-error mb-3" role="alert">{error}</p>}
       <form onSubmit={onSubmit} className="card-surface mb-6 space-y-4 p-4">
         <div className="w-full max-w-xs">
           <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="discount-name">
@@ -145,7 +146,7 @@ export default function AdminDiscounts() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-[12rem]">
+          <div className="w-full max-w-[12rem]">
             <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="discount-type">
               Tipo do desconto
             </label>
@@ -159,7 +160,7 @@ export default function AdminDiscounts() {
               <option value="FIXED">Valor fixo</option>
             </select>
           </div>
-          <div className="w-[10rem]">
+          <div className="w-full max-w-[10rem]">
             <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="discount-value">
               {form.valueType === "PERCENT" ? "Percentual (%)" : "Valor (R$)"}
             </label>
@@ -221,7 +222,7 @@ export default function AdminDiscounts() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div>
+          <div className="w-full max-w-xs">
             <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="discount-start">
               Data inicial
             </label>
@@ -234,7 +235,7 @@ export default function AdminDiscounts() {
               onChange={(e) => setForm({ ...form, startsOn: e.target.value })}
             />
           </div>
-          <div>
+          <div className="w-full max-w-xs">
             <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="discount-end">
               Data final
             </label>
@@ -246,7 +247,7 @@ export default function AdminDiscounts() {
               onChange={(e) => setForm({ ...form, endsOn: e.target.value })}
             />
           </div>
-          <div className="w-[12rem]">
+          <div className="w-full max-w-[12rem]">
             <label className="mb-1 block text-sm font-medium text-cream/90" htmlFor="discount-min">
               Valor mínimo (R$)
             </label>
@@ -272,7 +273,7 @@ export default function AdminDiscounts() {
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary">{editing ? "Atualizar" : "Salvar"}</button>
           {editing && (
-            <button type="button" className="rounded-lg px-3 py-1.5 text-sm text-mist hover:text-cream" onClick={resetForm}>
+            <button type="button" className="admin-btn-ghost" onClick={resetForm}>
               Cancelar
             </button>
           )}
